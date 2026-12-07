@@ -23,7 +23,7 @@ Convenciones:
   `domain.model` con `Song` y su test.
 - **Verificación**: `BUILD` + `TEST`.
 
-### 2. Permisos en tiempo de ejecución
+### ✅ 2. Permisos en tiempo de ejecución
 - **Objetivo**: pedir `READ_MEDIA_AUDIO` (33+) / `READ_EXTERNAL_STORAGE` (≤32) y
   `POST_NOTIFICATIONS` desde la UI con un estado que informe si falta algún permiso.
 - **Archivos**: `ui/permissions/PermissionState.kt` o similar (nuevo),
@@ -33,7 +33,7 @@ Convenciones:
   emulador `pixel_api35`).
 - **Verificación**: `BUILD` + `TEST` + prueba manual.
 
-### 3. Escaneo de MediaStore → lista de canciones
+### ✅ 3. Escaneo de MediaStore → lista de canciones
 - **Objetivo**: consultar MediaStore (audio) y mapear a `Song` de dominio;
   repositorio `MediaRepository` con `Flow<List<Song>>` (o suspend + StateFlow).
 - **Archivos**: `data/media/MediaStoreScanner.kt` (nuevo),
