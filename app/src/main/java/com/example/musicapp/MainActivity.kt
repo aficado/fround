@@ -1,11 +1,13 @@
 package com.example.musicapp
 
+import android.content.ComponentName
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,25 +31,55 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
 import com.example.musicapp.domain.model.Song
+import com.example.musicapp.player.MusicPlayer
+import com.example.musicapp.player.MusicService
 import com.example.musicapp.ui.library.LibraryUiState
 import com.example.musicapp.ui.library.LibraryViewModel
 import com.example.musicapp.ui.permissions.PermissionState
 import com.example.musicapp.ui.theme.MusicAppTheme
+import com.google.common.util.concurrent.ListenableFuture
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
     private val viewModel: LibraryViewModel by viewModels()
 
+    /** Wrapper del reproductor singleton: toca una canción → suena (tarea 4). */
+    @Inject
+    lateinit var musicPlayer: MusicPlayer
+
+    /**
+     * Conexión a la `MediaSession` de [MusicService] mediante MediaController
+     * (tarea 4 de TASKS.md). Se conecta al mostrarse la activity y se libera
+     * al ir a segundo plano; mientras haya reproducción activa el servicio
+     * sigue vivo en foreground con su notificación.
+     */
+    private var controllerFuture: ListenableFuture<MediaController>? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             MusicAppTheme {
-                MusicAppRoot(viewModel)
+                MusicAppRoot(viewModel, onSongClick = { musicPlayer.play(it) })
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val sessionToken = SessionToken(this, ComponentName(this, MusicService::class.java))
+        controllerFuture = MediaController.Builder(this, sessionToken).buildAsync()
+    }
+
+    override fun onStop() {
+        controllerFuture?.let(MediaController::releaseFuture)
+        controllerFuture = null
+        super.onStop()
     }
 }
 
@@ -56,9 +88,15 @@ class MainActivity : ComponentActivity() {
  * - Si faltan permisos en tiempo de ejecución, muestra el diálogo del
  *   sistema al abrir y refleja el estado concedido/denegado en la UI.
  * - Con permisos, muestra la lista de canciones del escaneo de MediaStore.
+ *
+ * [onSongClick] reproduce la canción tocada (tarea 4: MediaSessionService).
  */
 @Composable
-fun MusicAppRoot(viewModel: LibraryViewModel, modifier: Modifier = Modifier) {
+fun MusicAppRoot(
+    viewModel: LibraryViewModel,
+    onSongClick: (Song) -> Unit,
+    modifier: Modifier = Modifier
+) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
 
@@ -82,7 +120,7 @@ fun MusicAppRoot(viewModel: LibraryViewModel, modifier: Modifier = Modifier) {
 
     Surface(modifier = modifier.fillMaxSize()) {
         if (permissionsMissing.isEmpty()) {
-            SongsScreen(uiState)
+            SongsScreen(uiState, onSongClick = onSongClick)
         } else {
             PermissionsScreen(
                 missingPermissions = permissionsMissing,
@@ -124,7 +162,11 @@ private fun PermissionsScreen(
 }
 
 @Composable
-private fun SongsScreen(uiState: LibraryUiState, modifier: Modifier = Modifier) {
+private fun SongsScreen(
+    uiState: LibraryUiState,
+    onSongClick: (Song) -> Unit,
+    modifier: Modifier = Modifier
+) {
     Column(modifier = modifier.fillMaxSize()) {
         Text(
             text = if (uiState.scanning) {
@@ -137,7 +179,7 @@ private fun SongsScreen(uiState: LibraryUiState, modifier: Modifier = Modifier) 
         )
         LazyColumn(modifier = Modifier.fillMaxWidth()) {
             items(uiState.songs, key = { it.id }) { song ->
-                SongRow(song)
+                SongRow(song = song, onClick = { onSongClick(song) })
                 HorizontalDivider()
             }
         }
@@ -145,8 +187,13 @@ private fun SongsScreen(uiState: LibraryUiState, modifier: Modifier = Modifier) 
 }
 
 @Composable
-private fun SongRow(song: Song, modifier: Modifier = Modifier) {
-    Column(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+private fun SongRow(song: Song, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+    ) {
         Text(
             text = song.title,
             style = MaterialTheme.typography.bodyLarge,
@@ -189,7 +236,7 @@ private val previewSongs = listOf(
 @Composable
 private fun SongsScreenPreview() {
     MusicAppTheme {
-        SongsScreen(LibraryUiState(songs = previewSongs))
+        SongsScreen(LibraryUiState(songs = previewSongs), onSongClick = {})
     }
 }
 

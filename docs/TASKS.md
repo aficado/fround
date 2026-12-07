@@ -44,7 +44,7 @@ Convenciones:
   correctos (verificación manual en emulador); test del mapper en verde.
 - **Verificación**: `BUILD` + `TEST` + prueba manual.
 
-### 4. MediaSessionService + reproducción básica + notificación
+### ✅ 4. MediaSessionService + reproducción básica + notificación
 - **Objetivo**: `MusicService` (Media3 `MediaSessionService`) con ExoPlayer,
   sesión de medios activa, notificación con play/pause y metadatos; un único
   `Player` inyectable también desde la UI.
