@@ -2,6 +2,7 @@ package com.example.musicapp.player
 
 import android.app.PendingIntent
 import android.content.Intent
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.DefaultMediaNotificationProvider
@@ -51,6 +52,20 @@ class MusicService : MediaSessionService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
         mediaSession
+
+    /**
+     * Al quitar la app de recientes: si no hay reproducción activa (el reproductor
+     * está pausado o sin ítems cargados), detiene el servicio pausando los reproductores;
+     * si sigue reproduciendo, continúa en foreground con su notificación.
+     */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        val isPlaying = exoPlayer.isPlaying || exoPlayer.playbackState == Player.STATE_BUFFERING
+        val hasMediaItems = exoPlayer.currentMediaItem != null
+        if (!isPlaying || !hasMediaItems) {
+            pauseAllPlayersAndStopSelf()
+        }
+    }
 
     override fun onDestroy() {
         mediaSession?.release()

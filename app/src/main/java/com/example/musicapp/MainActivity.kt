@@ -1,6 +1,5 @@
 package com.example.musicapp
 
-import android.content.ComponentName
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -31,16 +30,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.media3.session.MediaController
-import androidx.media3.session.SessionToken
 import com.example.musicapp.domain.model.Song
 import com.example.musicapp.player.MusicPlayer
-import com.example.musicapp.player.MusicService
 import com.example.musicapp.ui.library.LibraryUiState
 import com.example.musicapp.ui.library.LibraryViewModel
 import com.example.musicapp.ui.permissions.PermissionState
 import com.example.musicapp.ui.theme.MusicAppTheme
-import com.google.common.util.concurrent.ListenableFuture
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -49,17 +44,14 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: LibraryViewModel by viewModels()
 
-    /** Wrapper del reproductor singleton: toca una canción → suena (tarea 4). */
+    /**
+     * Reproductor singleton que encapsula el único MediaController conectado a la
+     * `MediaSession` de MusicService (tarea 4 de TASKS.md). La conexión se abre al
+     * mostrarse la activity y se libera al ir a segundo plano; mientras haya
+     * reproducción activa el servicio sigue vivo en foreground con su notificación.
+     */
     @Inject
     lateinit var musicPlayer: MusicPlayer
-
-    /**
-     * Conexión a la `MediaSession` de [MusicService] mediante MediaController
-     * (tarea 4 de TASKS.md). Se conecta al mostrarse la activity y se libera
-     * al ir a segundo plano; mientras haya reproducción activa el servicio
-     * sigue vivo en foreground con su notificación.
-     */
-    private var controllerFuture: ListenableFuture<MediaController>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -72,13 +64,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        val sessionToken = SessionToken(this, ComponentName(this, MusicService::class.java))
-        controllerFuture = MediaController.Builder(this, sessionToken).buildAsync()
+        musicPlayer.connect()
     }
 
     override fun onStop() {
-        controllerFuture?.let(MediaController::releaseFuture)
-        controllerFuture = null
+        musicPlayer.release()
         super.onStop()
     }
 }

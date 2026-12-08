@@ -14,9 +14,10 @@ import javax.inject.Singleton
 /**
  * Inyección del reproductor (tarea 4 de TASKS.md).
  *
- * Un único [ExoPlayer] por proceso, provisto como singleton: lo usa
- * [MusicService] para la sesión de medios y [MusicPlayer] como wrapper
- * desde la UI (docs/SPEC.md §2).
+ * Un único [ExoPlayer] por proceso, provisto como singleton: es el dueño físico de
+ * la reproducción y [MusicService] lo expone vía su `MediaSession`. La UI no lo toca
+ * directamente: opera a través del `MediaController` que encapsula [MusicPlayer]
+ * (singleton con `@Inject constructor`, docs/SPEC.md §2).
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -34,8 +35,4 @@ object PlayerModule {
                 /* handleAudioFocus = */ true
             )
             .build()
-
-    @Provides
-    @Singleton
-    fun provideMusicPlayer(exoPlayer: ExoPlayer): MusicPlayer = MusicPlayer(exoPlayer)
 }
