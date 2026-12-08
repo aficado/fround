@@ -7,24 +7,25 @@ import androidx.media3.exoplayer.ExoPlayer
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.components.ServiceComponent
 import dagger.hilt.android.qualifiers.ApplicationContext
-import dagger.hilt.components.SingletonComponent
-import javax.inject.Singleton
+import dagger.hilt.android.scopes.ServiceScoped
 
 /**
  * Inyección del reproductor (tarea 4 de TASKS.md).
  *
- * Un único [ExoPlayer] por proceso, provisto como singleton: es el dueño físico de
- * la reproducción y [MusicService] lo expone vía su `MediaSession`. La UI no lo toca
- * directamente: opera a través del `MediaController` que encapsula [MusicPlayer]
- * (singleton con `@Inject constructor`, docs/SPEC.md §2).
+ * Un único [ExoPlayer] por proceso, con alcance de servicio ([ServiceScoped]): su ciclo
+ * de vida queda ligado al de [MusicService], el único componente que lo inyecta. Es el
+ * dueño físico de la reproducción y [MusicService] lo expone vía su `MediaSession`.
+ * La UI no lo toca directamente: opera a través del `MediaController` que encapsula
+ * [MusicPlayer] (singleton con `@Inject constructor`, docs/SPEC.md §2).
  */
 @Module
-@InstallIn(SingletonComponent::class)
+@InstallIn(ServiceComponent::class)
 object PlayerModule {
 
     @Provides
-    @Singleton
+    @ServiceScoped
     fun provideExoPlayer(@ApplicationContext context: Context): ExoPlayer =
         ExoPlayer.Builder(context)
             .setAudioAttributes(

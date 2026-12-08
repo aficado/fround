@@ -16,8 +16,8 @@ import javax.inject.Inject
 /**
  * Servicio de reproducción (tarea 4 de TASKS.md).
  *
- * [MediaSessionService] de Media3: expone el [ExoPlayer] singleton (proveído
- * por Hilt en [PlayerModule]) a través de una `MediaSession`, de modo que la
+ * [MediaSessionService] de Media3: expone el [ExoPlayer] con alcance de servicio
+ * (proveído por Hilt en [PlayerModule]) a través de una `MediaSession`, de modo que la
  * UI y los controles del sistema (notificación de medios y pantalla de
  * bloqueo) operan el mismo reproductor (docs/SPEC.md §2).
  *
@@ -55,14 +55,17 @@ class MusicService : MediaSessionService() {
 
     /**
      * Al quitar la app de recientes: si no hay reproducción activa (el reproductor
-     * está pausado o sin ítems cargados), detiene el servicio pausando los reproductores;
-     * si sigue reproduciendo, continúa en foreground con su notificación.
+     * está pausado, inactivo, ha terminado la cola o no tiene ítems cargados),
+     * detiene el servicio pausando los reproductores; si sigue reproduciendo,
+     * continúa en foreground con su notificación.
      */
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
-        val isPlaying = exoPlayer.isPlaying || exoPlayer.playbackState == Player.STATE_BUFFERING
-        val hasMediaItems = exoPlayer.currentMediaItem != null
-        if (!isPlaying || !hasMediaItems) {
+        val noActivePlayback = !exoPlayer.playWhenReady ||
+            exoPlayer.playbackState == Player.STATE_IDLE ||
+            exoPlayer.playbackState == Player.STATE_ENDED ||
+            exoPlayer.currentMediaItem == null
+        if (noActivePlayback) {
             pauseAllPlayersAndStopSelf()
         }
     }
@@ -70,6 +73,7 @@ class MusicService : MediaSessionService() {
     override fun onDestroy() {
         mediaSession?.release()
         mediaSession = null
+        exoPlayer.release()
         super.onDestroy()
     }
 
