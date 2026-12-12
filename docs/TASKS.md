@@ -55,7 +55,7 @@ Convenciones:
   notificación visible y controles funcionales en pantalla de bloqueo (manual).
 - **Verificación**: `BUILD` + `TEST` + prueba manual.
 
-### 5. Cola de reproducción, shuffle y repeat
+### ✅ 5. Cola de reproducción, shuffle y repeat
 - **Objetivo**: lógica de cola en `MusicPlayer`: cargar cola, siguiente/anterior,
   shuffle (baraja con semilla), repeat (una / todas / no repetir), estado observable.
 - **Archivos**: `player/MusicPlayer.kt` (modificar), `domain/model/PlayQueueState.kt`
