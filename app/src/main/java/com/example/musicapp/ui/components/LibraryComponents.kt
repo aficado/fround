@@ -1,6 +1,13 @@
 package com.example.musicapp.ui.components
 
 import android.graphics.Bitmap
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,10 +33,16 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -49,6 +62,8 @@ enum class HomeFilterChip(val label: String) {
 /**
  * Fila de pills de filtro de [HomeFilterChip]. La selección lleva borde
  * gradiente cian→violeta y texto de énfasis; el resto usa roles semánticos.
+ * Fondo, texto y borde se animan suavemente al cambiar la selección y la pill
+ * responde a la presión con escala sutil y feedback háptico.
  */
 @Composable
 fun FilterChipsRow(
@@ -78,26 +93,43 @@ private fun FilterChipPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val haptic = LocalHapticFeedback.current
     val shape = RoundedCornerShape(50)
+    val backgroundColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceVariant,
+        animationSpec = tween(MOTION_STANDARD_MS),
+        label = "chipBackground"
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = tween(MOTION_STANDARD_MS),
+        label = "chipContent"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) Color.Transparent else MaterialTheme.colorScheme.outlineVariant,
+        animationSpec = tween(MOTION_STANDARD_MS),
+        label = "chipBorder"
+    )
     Box(
         modifier = modifier
+            .pressScale(pressedScale = 0.97f)
             .clip(shape)
+            .background(backgroundColor, shape)
+            .border(1.dp, borderColor, shape)
             .then(
-                if (selected) {
-                    Modifier.border(1.5.dp, FroundAccentGradient, shape)
-                } else {
-                    Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
-                }
+                if (selected) Modifier.border(1.5.dp, FroundAccentGradient, shape) else Modifier
             )
-            .background(if (selected) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceVariant)
-            .clickable(onClick = onClick)
+            .clickable {
+                if (!selected) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            }
             .padding(horizontal = 14.dp, vertical = 7.dp)
     ) {
         Text(
             text = chip.label,
             fontSize = 12.5.sp,
             fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+            color = contentColor
         )
     }
 }
@@ -105,7 +137,8 @@ private fun FilterChipPill(
 /**
  * Tarjeta de "Aleatorio" con conteo de canciones y tamaño total, más acceso
  * rápido a ordenar [onFilterClick]. El icono shuffle sobre gradiente de marca
- * es blanco fijo (UX_UI_SPEC §2).
+ * es blanco fijo (UX_UI_SPEC §2). La tarjeta responde a la presión con escala
+ * sutil y la acción aleatoria con feedback háptico.
  */
 @Composable
 fun ShuffleActionCard(
@@ -115,14 +148,19 @@ fun ShuffleActionCard(
     onFilterClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val haptic = LocalHapticFeedback.current
     val shape = RoundedCornerShape(16.dp)
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .pressScale(pressedScale = 0.98f)
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
-            .clickable(onClick = onShuffleClick)
+            .clickable {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onShuffleClick()
+            }
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -196,6 +234,7 @@ fun RecentPlayCard(
     Column(
         modifier = modifier
             .width(108.dp)
+            .pressScale(pressedScale = 0.96f)
             .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
     ) {
@@ -225,10 +264,14 @@ fun RecentPlayCard(
     }
 }
 
+/** Formas compartidas de fila/badge (constantes: sin asignación por composición). */
+private val TrackRowShape = RoundedCornerShape(12.dp)
+private val FormatBadgeShape = RoundedCornerShape(6.dp)
+
 /** Pill minimalista con borde fino para el formato de audio (`FLAC`, `MP3`…). */
 @Composable
 fun FormatBadge(label: String, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(6.dp)
+    val shape = FormatBadgeShape
     Box(
         modifier = modifier
             .clip(shape)
@@ -245,37 +288,90 @@ fun FormatBadge(label: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** Tres barritas verticales estilo ecualizador que marcan la pista activa. */
+/** Altura calma (fracción de 12 dp) de las barras cuando nada suena. */
+private const val EQ_CALM_FRACTION = 0.35f
+
+/**
+ * Tres barritas verticales estilo ecualizador que marcan la pista activa.
+ * Con [isPlaying] animan en bucle con duraciones y fases distintas (efecto
+ * ecualizador) usando `graphicsLayer` (solo GPU: cero Measure/Layout por
+ * frame); en pausa se renderizan estáticas a altura calma sin ninguna
+ * transición activa. El parámetro tiene default `true` para conservar la
+ * compatibilidad con llamadas sin argumentos.
+ */
 @Composable
-fun ActiveTrackIndicator(modifier: Modifier = Modifier) {
+fun ActiveTrackIndicator(isPlaying: Boolean = true, modifier: Modifier = Modifier) {
     val tint = MaterialTheme.colorScheme.primary
     Row(
         modifier = modifier.height(12.dp),
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        Box(
-            Modifier
-                .width(2.5.dp)
-                .height(6.dp)
-                .clip(RoundedCornerShape(50))
-                .background(tint)
-        )
-        Box(
-            Modifier
-                .width(2.5.dp)
-                .height(12.dp)
-                .clip(RoundedCornerShape(50))
-                .background(tint)
-        )
-        Box(
-            Modifier
-                .width(2.5.dp)
-                .height(8.dp)
-                .clip(RoundedCornerShape(50))
-                .background(tint)
-        )
+        if (isPlaying) {
+            val transition = rememberInfiniteTransition(label = "eqBars")
+            // States sin delegar: se leen solo en fase de dibujo (dentro de
+            // graphicsLayer), así el tick de animación no recompone nada.
+            val bar1 = transition.animateFloat(
+                initialValue = 0.35f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(tween(420, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+                label = "eqBar1"
+            )
+            val bar2 = transition.animateFloat(
+                initialValue = 1f,
+                targetValue = 0.45f,
+                animationSpec = infiniteRepeatable(tween(560, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+                label = "eqBar2"
+            )
+            val bar3 = transition.animateFloat(
+                initialValue = 0.55f,
+                targetValue = 0.95f,
+                animationSpec = infiniteRepeatable(tween(480, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+                label = "eqBar3"
+            )
+            EqBarAnimated(bar1, tint)
+            EqBarAnimated(bar2, tint)
+            EqBarAnimated(bar3, tint)
+        } else {
+            // En pausa: cero transiciones activas, barras estáticas de altura calma.
+            EqBarStatic(tint)
+            EqBarStatic(tint)
+            EqBarStatic(tint)
+        }
     }
+}
+
+/** Barrita estática (en pausa): altura calma fija, sin animación alguna. */
+@Composable
+private fun EqBarStatic(tint: Color, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .width(2.5.dp)
+            .height(12.dp * EQ_CALM_FRACTION)
+            .clip(RoundedCornerShape(50))
+            .background(tint)
+    )
+}
+
+/**
+ * Barrita animada (reproduciendo): altura completa escalada con
+ * `graphicsLayer { scaleY }` desde la base — solo GPU, sin passes de
+ * Measure/Layout por frame. [fraction] es el `State` de la transición y se
+ * lee dentro del bloque de dibujo: el tick de animación no recompone.
+ */
+@Composable
+private fun EqBarAnimated(fraction: State<Float>, tint: Color, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .width(2.5.dp)
+            .height(12.dp)
+            .graphicsLayer {
+                scaleY = fraction.value.coerceIn(0.05f, 1f)
+                transformOrigin = TransformOrigin(0.5f, 1f)
+            }
+            .clip(RoundedCornerShape(50))
+            .background(tint)
+    )
 }
 
 /** Fila de pista limpia (carátula, textos, formato y ⋯) con colores semánticos. */
@@ -292,14 +388,21 @@ fun TrackRow(
     onMoreClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // Color directo (sin animateColorAsState por fila): las filas de listas
+    // largas no animan el fondo, evitando trabajo por composición/scroll.
+    val rowBackground =
+        if (isCurrentTrack) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else Color.Transparent
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 1.dp)
+            .clip(TrackRowShape)
+            .background(rowBackground)
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 8.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        ArtworkBox(bitmap = artwork, contentDescription = title, size = 48.dp)
+        ArtworkBox(bitmap = artwork, contentDescription = title, size = 48.dp, animateTransition = false)
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -324,8 +427,8 @@ fun TrackRow(
             FormatBadge(label = formatLabel)
             Spacer(Modifier.width(8.dp))
         }
-        if (isCurrentTrack && isPlaying) {
-            ActiveTrackIndicator()
+        if (isCurrentTrack) {
+            ActiveTrackIndicator(isPlaying = isPlaying)
         } else {
             Text(
                 text = formatDurationMs(durationMs),

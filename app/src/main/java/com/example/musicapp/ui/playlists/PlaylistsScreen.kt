@@ -39,6 +39,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -99,7 +101,8 @@ fun PlaylistsScreen(
                         playlist = playlist,
                         onClick = { onPlaylistClick(playlist) },
                         onRename = { dialog = PlaylistDialog.Rename(playlist) },
-                        onDelete = { dialog = PlaylistDialog.Delete(playlist) }
+                        onDelete = { dialog = PlaylistDialog.Delete(playlist) },
+                        modifier = Modifier.animateItem()
                     )
                 }
             }
@@ -153,12 +156,13 @@ private sealed interface PlaylistDialog {
 
 @Composable
 private fun NewListPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val haptics = LocalHapticFeedback.current
     val shape = RoundedCornerShape(50)
     val accent = MaterialTheme.colorScheme.primary
     Row(
         modifier = modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .border(1.dp, accent, shape)
-            .clickable(onClick = onClick)
+            .clickable(onClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onClick() })
             .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -220,6 +224,7 @@ private fun PlaylistCard(
 
 @Composable
 private fun EmptyPlaylistsState(onCreateClick: () -> Unit, modifier: Modifier = Modifier) {
+    val haptics = LocalHapticFeedback.current
     Column(
         modifier = modifier.fillMaxWidth().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -240,7 +245,7 @@ private fun EmptyPlaylistsState(onCreateClick: () -> Unit, modifier: Modifier = 
         Text("Organiza tus canciones en listas personalizadas.",
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         Spacer(Modifier.height(14.dp))
-        Button(onClick = onCreateClick) {
+        Button(onClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onCreateClick() }) {
             Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text("Crear lista")

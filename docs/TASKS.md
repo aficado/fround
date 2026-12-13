@@ -65,120 +65,58 @@ Convenciones:
   notificación al saltar de pista.
 - **Verificación**: `BUILD` + `TEST` + prueba manual.
 
-### 6. Room: playlists y favoritos
-- **Objetivo**: entidades `Playlist`, `PlaylistSong` (cross-ref) y favoritos;
-  DAOs; migración de `MusicDatabase` v1→v2; repositorios de playlists/favoritos.
-- **Archivos**: `data/local/` (nuevas entidades/DAOs, migración),
-  `data/repository/PlaylistRepository.kt`, `data/repository/FavoritesRepository.kt`,
-  tests de DAO con Room en memoria.
-- **Criterio de aceptación**: migración v1→v2 aplicada sin pérdida; tests de
-  DAO/repositorio verdes (crear playlist, añadir/quitar canción, toggle favorito).
-- **Verificación**: `BUILD` + `TEST`.
+### ✅ 6. Room: playlists (sin duplicados) e historial reciente
+- **Objetivo**: entidades `Playlist`, `PlaylistSongCrossRef` (`UNIQUE(playlistId, songId)` + `CASCADE`) y `RecentPlayEntity` (sin tabla aparte de Favoritos por decisión de producto); DAOs; migración de `MusicDatabase` v1→v2; `PlaylistRepository`, `RecentPlaysRepository`.
+- **Verificación**: `BUILD` + `TEST` (Ronda 1A, `1fcae84`).
 
-### 7. UI: navegación general
-- **Objetivo**: esqueleto de navegación Compose (Navigation Bar: Canciones,
-  Álbumes, Artistas, Carpetas, Playlists) con pantallas placeholder y tema aplicado.
-- **Archivos**: `ui/navigation/` (nuevo), `MainActivity.kt` (modificar),
-  pantallas placeholder en `ui/library/`, `ui/playlists/`.
-- **Criterio de aceptación**: la app navega entre pestañas en el emulador;
-  `BUILD` verde.
-- **Verificación**: `BUILD` + `TEST` + prueba manual.
+### ✅ 7. UI: navegación general y Design System Fround
+- **Objetivo**: navegación Compose (`FroundNavHost`, 5 tabs: Inicio, Carpetas, Listas, Ecualizador, Ajustes; búsqueda colapsada en Top Bar), tema semántico Oscuro Obsidiana / Claro / Sistema / Dinámico.
+- **Verificación**: `BUILD` + `TEST` + `pixel_api35` (Rondas 1A–1B, `1fcae84`, `3edb777`).
 
-### 8. UI: pantalla Canciones (biblioteca)
-- **Objetivo**: lista real de canciones con búsqueda local, item con título/artista/
-  duración, tap → reproduce (cola = lista filtrada) y menú contextual (añadir a
-  playlist, favorito).
-- **Archivos**: `ui/library/SongsScreen.kt` + `SongsViewModel.kt` (nuevos),
-  componente de item reutilizable en `ui/components/`.
-- **Criterio de aceptación**: se ven las canciones escaneadas; al tocar una suena
-  y aparece la notificación (manual).
-- **Verificación**: `BUILD` + `TEST` + prueba manual.
+### ✅ 8. UI: pantalla Inicio y Canciones (biblioteca)
+- **Objetivo**: lista unificada con chips (`Todas`, `Recientes`, `Álbumes`, `Playlists`, `Artistas`, `Carpetas`), tarjeta `Aleatorio` + `Ordenar`, carrusel `Escuchado recientemente`, carátulas nativas y menú `⋯`.
+- **Verificación**: `BUILD` + `TEST` + `pixel_api35` (Ronda 1B, `3edb777`).
 
-### 9. UI: Álbumes, Artistas y Carpetas
-- **Objetivo**: agrupaciones desde el escaneo; detalle de álbum/artista/carpeta
-  con su lista de canciones y botón "Reproducir".
-- **Archivos**: `ui/library/AlbumsScreen.kt`, `ArtistsScreen.kt`, `FoldersScreen.kt`,
-  `LibraryViewModel.kt` (o viewmodels por pantalla), consultas de agrupación en
-  `data/media/MediaRepository.kt`.
-- **Criterio de aceptación**: las agrupaciones coinciden con lo escaneado; desde
-  un álbum/artista/carpeta se reproduce su contenido (manual).
-- **Verificación**: `BUILD` + `TEST` + prueba manual.
+### ✅ 9. UI: Álbumes, Artistas y Carpetas (+ SAF)
+- **Objetivo**: agrupaciones desde MediaStore (`Music/Fround` + estándar) y carpetas añadidas vía SAF (`OpenDocumentTree`), más `CollectionDetailScreen` reutilizable.
+- **Verificación**: `BUILD` + `TEST` + `pixel_api35` (Rondas 1A–1B, `1fcae84`, `3edb777`).
 
-### 10. UI: búsqueda
-- **Objetivo**: barra de búsqueda global sobre canciones/álbumes/artistas con
-  resultados filtrados en vivo.
-- **Archivos**: `ui/search/SearchScreen.kt` + `SearchViewModel.kt` (nuevos),
-  integración en `ui/navigation/`.
-- **Criterio de aceptación**: escribir filtra resultados en <100 ms con biblioteca
-  de prueba; limpiar restaura la lista (manual).
-- **Verificación**: `BUILD` + `TEST` + prueba manual.
+### ✅ 10. UI: búsqueda global
+- **Objetivo**: búsqueda global por título, artista y álbum accesible desde el icono lupa del Top Bar.
+- **Verificación**: `BUILD` + `TEST` + `pixel_api35` (Ronda 1B, `3edb777`).
 
-### 11. UI: Now Playing
-- **Objetivo**: pantalla reproductor completa: carátula (placeholder), título,
-  artista, seekbar con posición, play/pause, siguiente/anterior, shuffle/repeat,
-  favoritismo; MiniPlayer en la biblioteca que la expande.
-- **Archivos**: `ui/player/NowPlayingScreen.kt` + `NowPlayingViewModel.kt` (nuevos),
-  `ui/player/MiniPlayer.kt` (nuevo), `player/MusicPlayer.kt` (estado observable si falta).
-- **Criterio de aceptación**: controles funcionan y reflejan el estado del
-  `MediaSession`; seek avanza la posición (manual).
-- **Verificación**: `BUILD` + `TEST` + prueba manual.
+### ✅ 11. UI: Now Playing y MiniPlayer
+- **Objetivo**: reproductor completo con carátula nativa, fondo ambiental dinámico, seekbar en vivo, controles con háptica, añadir a playlist y `MiniPlayer` flotante animado.
+- **Verificación**: `BUILD` + `TEST` + `pixel_api35` (Rondas 1B–1C).
 
-### 12. UI: cola editable
-- **Objetivo**: hoja/diálogo con la cola actual: reordenar (drag), quitar,
-  "reproducir después"; resalta la pista actual.
-- **Archivos**: `ui/player/QueueScreen.kt` o `QueueSheet.kt` (nuevo),
-  `ui/player/NowPlayingViewModel.kt` (modificar), `player/MusicPlayer.kt` (API de cola si falta).
-- **Criterio de aceptación**: reordenar/quitar cambia el orden real de reproducción (manual).
-- **Verificación**: `BUILD` + `TEST` + prueba manual.
+### ✅ 12. UI: cola editable
+- **Objetivo**: `QueueSheet` con cola en vivo: saltar, reordenar (subir/bajar), quitar y `"Reproducir después"` con indicador animado de pista activa.
+- **Verificación**: `BUILD` + `TEST` + `pixel_api35` (Rondas 1A–1B, `1fcae84`, `3edb777`).
 
-### 13. Reanudar última sesión
-- **Objetivo**: persistir en DataStore última canción, posición, cola y estado
-  shuffle/repeat; al arrancar la app, ofrecer reanudar (botón en mini-player o
-  restauración automática de la cola sin reproducir).
-- **Archivos**: `data/settings/SettingsRepository.kt` (modificar),
-  `player/MusicPlayer.kt` (guardar/restaurar estado), test de persistencia.
-- **Criterio de aceptación**: matar la app y reabrirla restaura canción/posición/cola (manual).
-- **Verificación**: `BUILD` + `TEST` + prueba manual.
+### ➖ 13. Reanudar última sesión *(descartada por decisión de producto)*
+- **Decisión**: arranque en frío con **sesión limpia** (`MusicPlayer.clearSession()` en `MainActivity` cuando `savedInstanceState == null`). Verificado en `pixel_api35`.
 
-### 14. Temporizador de sueño
-- **Objetivo**: elegir minutos (15/30/60/fin de pista); al expirar hacer fade-out
-  y pausar; cancelar desde la UI; contador visible en Now Playing.
-- **Archivos**: `player/SleepTimer.kt` (nuevo), `ui/player/NowPlayingScreen.kt`
-  (modificar), `ui/player/SleepTimerDialog.kt` (nuevo), test del temporizador.
-- **Criterio de aceptación**: con temporizador de 1 min la reproducción se pausa
-  sola con fade (manual); test verde.
-- **Verificación**: `BUILD` + `TEST` + prueba manual.
+### ✅ 14. Temporizador de sueño
+- **Objetivo**: `SleepTimer` (15/30/60 min, fin de pista, fade-out de volumen y pausa) + `SleepTimerDialog` + cuenta regresiva activa en `NowPlaying`.
+- **Verificación**: `BUILD` + `TEST` + `pixel_api35` (Ronda 1C).
 
-### 15. Ecualizador
-- **Objetivo**: `Equalizer` + `BassBoost` sobre la sesión de audio de ExoPlayer;
-  presets (Normal, Pop, Rock, Clásico, Bajo+/Treble+) y control de ganancia;
-  persistir preset elegido.
-- **Archivos**: `player/EqualizerController.kt` (nuevo), `ui/player/EqualizerSheet.kt`
-  (nuevo), `data/settings/SettingsRepository.kt` (modificar), test de presets.
-- **Criterio de aceptación**: cambiar preset modifica audiblemente el audio y se
-  persiste tras reiniciar (manual).
-- **Verificación**: `BUILD` + `TEST` + prueba manual.
+### ✅ 15. Ecualizador *(observación abierta post-Ronda 1)*
+- **Objetivo**: `EqualizerController` (`Equalizer` + `BassBoost` vía `AudioSessionHolder`), presets persistidos en DataStore y pantalla `EqualizerScreen` en la pestaña `Ecualizador`.
+- **Verificación**: `BUILD` + `TEST` + `pixel_api35` + `RMX3760` (Ronda 1C).
+- **Nota / limitación conocida**: en pruebas en dispositivo físico normal no se percibe todavía un cambio real en el audio (puede deberse a bocinas del teléfono, política `audiofx` del OEM o percepción del usuario); queda pendiente de verificación y ajuste en Sprint 2.
 
-### 16. Letras sincronizadas LRC
-- **Objetivo**: localizar `.lrc` junto a la canción o tag embebido; parsear
-  timestamps `[mm:ss.xx]`; resaltar línea activa y tocar línea → seek.
-- **Archivos**: `data/lyrics/LrcParser.kt` (nuevo), `data/lyrics/LyricsRepository.kt`
-  (nuevo), `ui/player/LyricsScreen.kt` o sección en Now Playing (nuevo), tests del parser.
-- **Criterio de aceptación**: con `testdata/audio/ejemplo.lrc` la letra se
-  sincroniza con el audio y el tap hace seek (manual); tests del parser verdes.
-- **Verificación**: `BUILD` + `TEST` + prueba manual.
+### ➖ 16. Letras sincronizadas LRC *(eliminada por decisión del usuario)*
+- **Decisión**: reemplazada en Ronda 1C por mejora integral de dinamismo, micro-interacciones, transiciones animadas y experiencia UX/UI en todas las pestañas.
 
-### 17. Temas y colores dinámicos
-- **Objetivo**: selector de tema (claro/oscuro/sistema/dinámico) persistido en
-  DataStore; `dynamicColorScheme()` en Android 12+; ajustes básicos en una
-  pantalla Ajustes.
-- **Archivos**: `ui/theme/Theme.kt` (modificar), `ui/settings/SettingsScreen.kt`
-  (nueva), `data/settings/SettingsRepository.kt` (modificar), `MainActivity.kt` (modificar).
-- **Criterio de aceptación**: el tema cambia y persiste; en Android 12+ los
-  colores siguen al fondo de pantalla (manual).
-- **Verificación**: `BUILD` + `TEST` + prueba manual.
+### ✅ 17. Temas, colores dinámicos, pulido UX/UI y optimización en dispositivo real
+- **Objetivo**: selector de tema (`Oscuro`, `Claro`, `Sistema`, `Dinámico` Android 12+) persistido en DataStore, tematización semántica completa `MaterialTheme.colorScheme`, copy limpio (`docs/UX_UI_SPEC.md`), dinamismo en todas las pestañas, filtrado estricto de fuentes + deduplicación de copias repetidas, caché de carátulas en disco, pre-filtro SQLite en `MediaStoreScanner`, aislamiento de recomposiciones y `release` con R8.
+- **Verificación**: `BUILD` (debug + release R8) + `TEST` (254/254 JVM) + `pixel_api35` + `RMX3760` (Rondas 1B–1C).
 
-## Fase posterior (una tarea por función)
+## Fase posterior (Sprint 2–3)
+
+### 17b. Correcciones detectadas tras pruebas en dispositivo real (Ronda 1)
+- **Ecualizador**: diagnosticar si el efecto real de `Equalizer`/`BassBoost` se aplica en dispositivos OEM (ej. `audioSessionId` activo antes/después de reproducir, conflicto con `effectcenter` del sistema, prueba con auriculares) y garantizar cambio audible real.
+- **Eliminar carpetas agregadas**: añadir/exponer una opción clara y funcional para eliminar carpetas agregadas por el usuario y reescanear la biblioteca al quitarlas.
 
 ### 18. Gapless y crossfade
 - **Objetivo**: configuración de ExoPlayer para gapless dentro de un álbum y

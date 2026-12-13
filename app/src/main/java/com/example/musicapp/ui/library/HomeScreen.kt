@@ -1,6 +1,11 @@
 package com.example.musicapp.ui.library
 
 import android.graphics.Bitmap
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -54,13 +59,15 @@ import com.example.musicapp.ui.components.HomeFilterChip
 import com.example.musicapp.ui.components.RecentPlayCard
 import com.example.musicapp.ui.components.ShuffleActionCard
 import com.example.musicapp.ui.components.TrackRow
-import com.example.musicapp.ui.theme.TextMuted
 
 /**
  * Pantalla Inicio de Fround (T1B-1): chips de filtro, ShuffleCard con menú de
  * orden, carrusel "Escuchado recientemente" y lista de canciones con menú ⋯.
  * Fiel a `example.webp`; todo el estado llega de [LibraryViewModel] y los
  * colores se leen de `MaterialTheme.colorScheme` (UX_UI_SPEC §2).
+ *
+ * [peekArtwork] permite pintar carátulas ya en caché de memoria de forma
+ * instantánea durante el scroll (default `{ null }`: solo carga diferida).
  */
 @Composable
 fun HomeScreen(
@@ -68,6 +75,7 @@ fun HomeScreen(
     currentSongId: Long?,
     isPlaying: Boolean,
     loadArtwork: suspend (String) -> Bitmap?,
+    peekArtwork: (String) -> Bitmap? = { null },
     onChipSelected: (HomeFilterChip) -> Unit,
     onSortOrderSelected: (LibrarySortOrder) -> Unit,
     onShuffleAll: () -> Unit,
@@ -83,13 +91,21 @@ fun HomeScreen(
 ) {
     Column(modifier = modifier.fillMaxSize()) {
         FilterChipsRow(selected = uiState.selectedChip, onSelected = onChipSelected, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
-        when (uiState.selectedChip) {
-            HomeFilterChip.ALL -> AllChipContent(uiState, currentSongId, isPlaying, loadArtwork, onSortOrderSelected, onShuffleAll, onSongClick, onPlayNext, onAddToPlaylistClick, onSeeAllRecent)
-            HomeFilterChip.RECENT -> RecentChipContent(uiState.recentSongs, currentSongId, isPlaying, loadArtwork, onSongClick, onPlayNext, onAddToPlaylistClick, Modifier.weight(1f))
-            HomeFilterChip.ALBUMS -> AlbumsSection(uiState.albums, loadArtwork, onAlbumClick, Modifier.weight(1f))
-            HomeFilterChip.ARTISTS -> ArtistsSection(uiState.artists, loadArtwork, onArtistClick, Modifier.weight(1f))
-            HomeFilterChip.PLAYLISTS -> CompactList(uiState.playlists, { it.name }, { it.songCount }, Icons.Rounded.QueueMusic, "Aún no hay playlists", onPlaylistClick, Modifier.weight(1f))
-            HomeFilterChip.FOLDERS -> CompactList(uiState.folders, { it.name }, { it.songs.size }, Icons.Rounded.Folder, "No hay carpetas escaneadas", onFolderClick, Modifier.weight(1f))
+        // Transición fluida al alternar chips: fade rápido de entrada/salida (T1C-4).
+        AnimatedContent(
+            targetState = uiState.selectedChip,
+            modifier = Modifier.weight(1f),
+            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+            label = "home_chip"
+        ) { chip ->
+            when (chip) {
+                HomeFilterChip.ALL -> AllChipContent(uiState, currentSongId, isPlaying, loadArtwork, peekArtwork, onSortOrderSelected, onShuffleAll, onSongClick, onPlayNext, onAddToPlaylistClick, onSeeAllRecent)
+                HomeFilterChip.RECENT -> RecentChipContent(uiState.recentSongs, currentSongId, isPlaying, loadArtwork, peekArtwork, onSongClick, onPlayNext, onAddToPlaylistClick, Modifier.fillMaxSize())
+                HomeFilterChip.ALBUMS -> AlbumsSection(uiState.albums, loadArtwork, onAlbumClick, Modifier.fillMaxSize())
+                HomeFilterChip.ARTISTS -> ArtistsSection(uiState.artists, loadArtwork, onArtistClick, Modifier.fillMaxSize())
+                HomeFilterChip.PLAYLISTS -> CompactList(uiState.playlists, { it.name }, { it.songCount }, Icons.Rounded.QueueMusic, "Aún no hay playlists", onPlaylistClick, Modifier.fillMaxSize())
+                HomeFilterChip.FOLDERS -> CompactList(uiState.folders, { it.name }, { it.songs.size }, Icons.Rounded.Folder, "No hay carpetas escaneadas", onFolderClick, Modifier.fillMaxSize())
+            }
         }
     }
 }
@@ -105,6 +121,7 @@ private fun AllChipContent(
     currentSongId: Long?,
     isPlaying: Boolean,
     loadArtwork: suspend (String) -> Bitmap?,
+    peekArtwork: (String) -> Bitmap?,
     onSortOrderSelected: (LibrarySortOrder) -> Unit,
     onShuffleAll: () -> Unit,
     onSongClick: (List<Song>, Int) -> Unit,
@@ -147,7 +164,11 @@ private fun AllChipContent(
                 item(key = "recent_row") {
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         itemsIndexed(uiState.recentSongs, key = { _, song -> song.id }) { index, song ->
-                            val artwork = produceState<Bitmap?>(null, song.uri) { value = loadArtwork(song.uri) }.value
+                            // Peek síncrono: si ya está en caché de memoria, pinta al instante.
+                            val cached = remember(song.uri) { peekArtwork(song.uri) }
+                            val artwork by produceState<Bitmap?>(initialValue = cached, key1 = song.uri) {
+                                if (value == null) value = loadArtwork(song.uri)
+                            }
                             RecentPlayCard(
                                 title = song.title,
                                 artist = song.artist,
@@ -159,8 +180,10 @@ private fun AllChipContent(
                 }
             }
             item(key = "songs_header") { SectionHeader("Canciones") }
+            // Sin animateItem: las listas largas de canciones evitan el overhead
+            // de placement animation al hacer scroll rápido.
             itemsIndexed(uiState.sortedSongs, key = { _, song -> song.id }) { index, song ->
-                TrackListItem(song, song.id == currentSongId, isPlaying, loadArtwork,
+                TrackListItem(song, song.id == currentSongId, isPlaying, loadArtwork, peekArtwork,
                     onClick = { onSongClick(uiState.sortedSongs, index) },
                     onPlayNext = { onPlayNext(song) },
                     onAddToPlaylist = { onAddToPlaylistClick(song) })
@@ -176,6 +199,7 @@ private fun RecentChipContent(
     currentSongId: Long?,
     isPlaying: Boolean,
     loadArtwork: suspend (String) -> Bitmap?,
+    peekArtwork: (String) -> Bitmap?,
     onSongClick: (List<Song>, Int) -> Unit,
     onPlayNext: (Song) -> Unit,
     onAddToPlaylistClick: (Song) -> Unit,
@@ -186,8 +210,9 @@ private fun RecentChipContent(
         return
     }
     LazyColumn(modifier = modifier, contentPadding = PaddingValues(vertical = 4.dp)) {
+        // Sin animateItem: lista larga de canciones, scroll sin placement animation.
         itemsIndexed(recentSongs, key = { _, song -> song.id }) { index, song ->
-            TrackListItem(song, song.id == currentSongId, isPlaying, loadArtwork,
+            TrackListItem(song, song.id == currentSongId, isPlaying, loadArtwork, peekArtwork,
                 onClick = { onSongClick(recentSongs, index) },
                 onPlayNext = { onPlayNext(song) },
                 onAddToPlaylist = { onAddToPlaylistClick(song) })
@@ -212,7 +237,8 @@ private fun <T> CompactList(
     }
     LazyColumn(modifier = modifier, contentPadding = PaddingValues(vertical = 4.dp)) {
         itemsIndexed(items) { _, item ->
-            CompactEntryRow(icon, nameOf(item), countOf(item), onClick = { onClick(item) })
+            CompactEntryRow(icon, nameOf(item), countOf(item), onClick = { onClick(item) },
+                modifier = Modifier.animateItem())
         }
     }
 }
@@ -224,13 +250,19 @@ private fun TrackListItem(
     isCurrentTrack: Boolean,
     isPlaying: Boolean,
     loadArtwork: suspend (String) -> Bitmap?,
+    peekArtwork: (String) -> Bitmap?,
     onClick: () -> Unit,
     onPlayNext: () -> Unit,
     onAddToPlaylist: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var menuOpen by remember(song.id) { mutableStateOf(false) }
-    val artwork = produceState<Bitmap?>(null, song.uri) { value = loadArtwork(song.uri) }.value
+    // Peek síncrono de la caché de memoria: si ya está, se pinta al instante
+    // sin lanzar carga; la corrutina solo trabaja cuando falta la carátula.
+    val cached = remember(song.uri) { peekArtwork(song.uri) }
+    val artwork by produceState<Bitmap?>(initialValue = cached, key1 = song.uri) {
+        if (value == null) value = loadArtwork(song.uri)
+    }
     Box(modifier = modifier) {
         TrackRow(song.title, song.artist, song.durationMs, song.formatLabel, artwork, isCurrentTrack, isPlaying, onClick, onMoreClick = { menuOpen = true })
         // Menú ⋯ anclado al borde derecho de la fila (junto al botón), no al inicio.
@@ -281,7 +313,7 @@ private fun CenteredHint(title: String, subtitle: String? = null, modifier: Modi
         Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
         if (subtitle != null) {
             Spacer(Modifier.height(6.dp))
-            Text(subtitle, fontSize = 12.5.sp, color = TextMuted, textAlign = TextAlign.Center)
+            Text(subtitle, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f), textAlign = TextAlign.Center)
         }
     }
 }

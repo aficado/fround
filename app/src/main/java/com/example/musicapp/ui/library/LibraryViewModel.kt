@@ -1,6 +1,7 @@
 package com.example.musicapp.ui.library
 
 import android.graphics.Bitmap
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.musicapp.data.media.ArtworkLoader
@@ -48,7 +49,11 @@ enum class LibrarySortOrder(val label: String) {
  * Compatibilidad: [songs] y [scanning] conservan sus nombres y defaults porque
  * `MainActivity` (que se actualiza en la siguiente sub-ronda) los consume tal
  * cual; el resto de campos alimentan la UI de Ronda 1B.
+ *
+ * `@Immutable`: estado inmutable de pantalla; el compilador Compose lo trata
+ * como estable y salta recomposiciones cuando la instantánea es igual.
  */
+@Immutable
 data class LibraryUiState(
     val songs: List<Song> = emptyList(),
     val sortedSongs: List<Song> = emptyList(),
@@ -186,6 +191,13 @@ class LibraryViewModel @Inject constructor(
     /** Carátula nativa de la canción con [songUri]; null si no existe. */
     suspend fun loadArtwork(songUri: String, sizePx: Int = 256): Bitmap? =
         artworkLoader.loadArtwork(songUri, sizePx)
+
+    /**
+     * Lectura síncrona de la caché de memoria de carátulas (sin coroutines):
+     * permite a la UI pintar al instante durante el scroll; null si no está
+     * cacheada. El default de [loadArtwork] se conserva para los tests.
+     */
+    fun peekArtwork(songUri: String): Bitmap? = artworkLoader.peekArtwork(songUri)
 
     /**
      * Cruza los IDs recientes con las canciones escaneadas preservando el

@@ -3,6 +3,7 @@ package com.example.musicapp.data.settings
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -21,6 +22,21 @@ import javax.inject.Singleton
  */
 enum class AppThemeMode { DARK, LIGHT, SYSTEM, DYNAMIC }
 
+/**
+ * Ajustes de ecualizador persistidos (ronda 1C, T1C-1).
+ *
+ * [presetId] coincide con [EqualizerPreset.id][com.example.musicapp.player.EqualizerPreset.id].
+ * [customBandLevelsMb] guarda la ganancia en milibelios (mB) de cada banda cuando
+ * el preset activo es personalizado; en DataStore se serializa como string CSV
+ * (p. ej. `"100,200,-100,0,150"`). [bassBoostStrength] va en `0..1000`.
+ */
+data class EqualizerSettings(
+    val enabled: Boolean = false,
+    val presetId: String = "NORMAL",
+    val customBandLevelsMb: List<Int> = emptyList(),
+    val bassBoostStrength: Int = 0
+)
+
 private val Context.settingsDataStore by preferencesDataStore(name = "settings")
 
 @Singleton
@@ -30,6 +46,10 @@ class SettingsRepository @Inject constructor(
     private val darkThemeKey = booleanPreferencesKey("dark_theme")
     private val themeModeKey = stringPreferencesKey("theme_mode")
     private val customFolderUrisKey = stringSetPreferencesKey("custom_folder_uris")
+    private val equalizerEnabledKey = booleanPreferencesKey("equalizer_enabled")
+    private val equalizerPresetKey = stringPreferencesKey("equalizer_preset")
+    private val equalizerBandsKey = stringPreferencesKey("equalizer_custom_bands")
+    private val equalizerBassBoostKey = intPreferencesKey("equalizer_bass_boost")
 
     val darkTheme: Flow<Boolean> = context.settingsDataStore.data
         .map { preferences -> preferences[darkThemeKey] ?: false }
@@ -69,6 +89,29 @@ class SettingsRepository @Inject constructor(
         context.settingsDataStore.edit { preferences ->
             val current = preferences[customFolderUrisKey] ?: emptySet()
             preferences[customFolderUrisKey] = current - uri
+        }
+    }
+
+    /** Ajustes de ecualizador guardados; las bandas personalizadas llegan como CSV. */
+    val equalizerSettings: Flow<EqualizerSettings> = context.settingsDataStore.data
+        .map { preferences ->
+            EqualizerSettings(
+                enabled = preferences[equalizerEnabledKey] ?: false,
+                presetId = preferences[equalizerPresetKey] ?: "NORMAL",
+                customBandLevelsMb = preferences[equalizerBandsKey]
+                    ?.split(',')
+                    ?.mapNotNull { it.trim().toIntOrNull() }
+                    ?: emptyList(),
+                bassBoostStrength = preferences[equalizerBassBoostKey] ?: 0
+            )
+        }
+
+    suspend fun saveEqualizerSettings(settings: EqualizerSettings) {
+        context.settingsDataStore.edit { preferences ->
+            preferences[equalizerEnabledKey] = settings.enabled
+            preferences[equalizerPresetKey] = settings.presetId
+            preferences[equalizerBandsKey] = settings.customBandLevelsMb.joinToString(",")
+            preferences[equalizerBassBoostKey] = settings.bassBoostStrength
         }
     }
 }

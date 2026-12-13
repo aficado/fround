@@ -5,6 +5,9 @@ import com.example.musicapp.domain.model.PlaybackState
 import com.example.musicapp.domain.model.RepeatMode
 import com.example.musicapp.domain.model.Song
 import com.example.musicapp.player.MusicPlayer
+import com.example.musicapp.player.SleepTimer
+import com.example.musicapp.player.SleepTimerOption
+import com.example.musicapp.player.SleepTimerState
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -18,19 +21,22 @@ import org.junit.Assert.assertSame
 import org.junit.Test
 
 /**
- * Tests de [NowPlayingViewModel] (tarea T1B-3, ronda 1B): el ViewModel no
- * guarda estado propio — verifica que TODOS los comandos de la UI Now Playing
- * se delegan íntegramente al singleton [MusicPlayer] (la UI nunca toca
- * ExoPlayer directamente, docs/SPEC.md §2) y que [loadArtwork] enruta al
- * [ArtworkLoader] nativo con el tamaño por defecto de 720 px.
+ * Tests de [NowPlayingViewModel] (tarea T1B-3, ronda 1B; temporizador T1C-5):
+ * el ViewModel no guarda estado propio — verifica que TODOS los comandos de la
+ * UI Now Playing se delegan íntegramente al singleton [MusicPlayer] (la UI
+ * nunca toca ExoPlayer directamente, docs/SPEC.md §2), que el temporizador se
+ * delega a [SleepTimer] y que [loadArtwork] enruta al [ArtworkLoader] nativo
+ * con el tamaño por defecto de 720 px.
  *
- * JVM puro con MockK: [MusicPlayer] es una clase final; MockK la mockea sin
- * invocar su constructor, así que no se necesita Android ni dispositivo.
+ * JVM puro con MockK: [MusicPlayer] y [SleepTimer] son clases finales; MockK
+ * las mockea sin invocar su constructor, así que no se necesita Android ni
+ * dispositivo.
  */
 class NowPlayingViewModelTest {
 
     private val musicPlayer = mockk<MusicPlayer>(relaxed = true)
     private val artworkLoader = mockk<ArtworkLoader>(relaxed = true)
+    private val sleepTimer = mockk<SleepTimer>(relaxed = true)
 
     private val song = Song(
         id = 1L,
@@ -44,7 +50,8 @@ class NowPlayingViewModelTest {
     /** Stub del estado del player y construcción del ViewModel con ese estado. */
     private fun newViewModel(state: PlaybackState = PlaybackState()): NowPlayingViewModel {
         every { musicPlayer.playbackState } returns MutableStateFlow(state)
-        return NowPlayingViewModel(musicPlayer, artworkLoader)
+        every { sleepTimer.state } returns MutableStateFlow(SleepTimerState())
+        return NowPlayingViewModel(musicPlayer, artworkLoader, sleepTimer)
     }
 
     @Test
@@ -106,6 +113,29 @@ class NowPlayingViewModelTest {
     }
 
     @Test
+    fun `sleepTimerState expone el StateFlow del SleepTimer`() {
+        val flow = MutableStateFlow(SleepTimerState(isActive = true, remainingMs = 900_000L))
+        every { sleepTimer.state } returns flow
+        val viewModel = NowPlayingViewModel(musicPlayer, artworkLoader, sleepTimer)
+        assertSame(flow, viewModel.sleepTimerState)
+        assertEquals(900_000L, viewModel.sleepTimerState.value.remainingMs)
+    }
+
+    @Test
+    fun `startSleepTimer delega la opción elegida en SleepTimer`() {
+        val viewModel = newViewModel()
+        viewModel.startSleepTimer(SleepTimerOption.MIN_30)
+        verify(exactly = 1) { sleepTimer.startOption(SleepTimerOption.MIN_30) }
+    }
+
+    @Test
+    fun `cancelSleepTimer delega en SleepTimer`() {
+        val viewModel = newViewModel()
+        viewModel.cancelSleepTimer()
+        verify(exactly = 1) { sleepTimer.cancel() }
+    }
+
+    @Test
     fun `playIndexInQueue moveQueueItem y removeQueueItem delegan en MusicPlayer`() {
         val viewModel = newViewModel()
         viewModel.playIndexInQueue(3)
@@ -136,7 +166,8 @@ class NowPlayingViewModelTest {
     fun `el estado del ViewModel refleja las actualizaciones del MusicPlayer`() {
         val flow = MutableStateFlow(PlaybackState())
         every { musicPlayer.playbackState } returns flow
-        val viewModel = NowPlayingViewModel(musicPlayer, artworkLoader)
+        every { sleepTimer.state } returns MutableStateFlow(SleepTimerState())
+        val viewModel = NowPlayingViewModel(musicPlayer, artworkLoader, sleepTimer)
 
         assertEquals(PlaybackState(), viewModel.playbackState.value)
         flow.value = PlaybackState(currentSong = song, isPlaying = true)

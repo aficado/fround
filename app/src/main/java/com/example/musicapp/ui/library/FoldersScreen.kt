@@ -1,5 +1,11 @@
 package com.example.musicapp.ui.library
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,6 +37,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,9 +63,17 @@ fun FoldersScreen(
 ) {
     Column(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         FoldersHeader(onAddFolderClick = onAddFolderClick)
-        if (customFolderUris.isNotEmpty()) {
-            AddedFoldersSection(customFolderUris.sorted(), onRemoveCustomFolder)
-            Spacer(Modifier.height(12.dp))
+        // Entrada/salida suave del bloque de carpetas añadidas (T1C-4).
+        AnimatedVisibility(
+            visible = customFolderUris.isNotEmpty(),
+            enter = fadeIn(tween(220)) + expandVertically(expandFrom = Alignment.Top),
+            exit = fadeOut(tween(160)) + shrinkVertically(shrinkTowards = Alignment.Top),
+            label = "folders_added"
+        ) {
+            Column {
+                AddedFoldersSection(customFolderUris.sorted(), onRemoveCustomFolder)
+                Spacer(Modifier.height(12.dp))
+            }
         }
         if (folders.isEmpty()) {
             EmptyFoldersState(onAddFolderClick = onAddFolderClick, modifier = Modifier.weight(1f))
@@ -68,7 +84,8 @@ fun FoldersScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(folders, key = { it.path }) { folder ->
-                    FolderCard(folder = folder, onClick = { onFolderClick(folder) })
+                    FolderCard(folder = folder, onClick = { onFolderClick(folder) },
+                        modifier = Modifier.animateItem())
                 }
             }
         }
@@ -96,15 +113,16 @@ private fun FoldersHeader(onAddFolderClick: () -> Unit, modifier: Modifier = Mod
     }
 }
 
-/** Pill de acento para añadir una carpeta. */
+/** Pill de acento para añadir una carpeta (con feedback táctil). */
 @Composable
 private fun AddFolderPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val haptics = LocalHapticFeedback.current
     val shape = RoundedCornerShape(50)
     val accent = MaterialTheme.colorScheme.primary
     Row(
         modifier = modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .border(1.dp, accent, shape)
-            .clickable(onClick = onClick)
+            .clickable(onClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onClick() })
             .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -188,6 +206,7 @@ private fun FolderCard(folder: FolderGroup, onClick: () -> Unit, modifier: Modif
 
 @Composable
 private fun EmptyFoldersState(onAddFolderClick: () -> Unit, modifier: Modifier = Modifier) {
+    val haptics = LocalHapticFeedback.current
     Column(
         modifier = modifier.fillMaxWidth().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -199,7 +218,7 @@ private fun EmptyFoldersState(onAddFolderClick: () -> Unit, modifier: Modifier =
         Text("Sin carpetas con música", fontSize = 14.5.sp,
             fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.height(14.dp))
-        Button(onClick = onAddFolderClick) {
+        Button(onClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onAddFolderClick() }) {
             Icon(Icons.Rounded.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text("Añadir carpeta")

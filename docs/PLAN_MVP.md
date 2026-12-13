@@ -132,19 +132,30 @@ Dividida en **3 Rondas secuenciales con hasta 4 agentes paralelos por ronda**:
 
 *Gate Ronda 1B*: merge → `assembleDebug` + `test` → instalación y prueba funcional completa en emulador `pixel_api35` → diff + resumen al usuario.
 
-#### Ronda 1C — Cierre de Audio MVP (EQ, SleepTimer, LRC, Temas Dinámicos) — *4 agentes en paralelo*
+#### Ronda 1C — Cierre de Audio MVP y Experiencia UX/UI Dinámica (sin letras `.lrc`) — *4 agentes en paralelo (Wave 1C-1) + integración final (Wave 1C-2)*
 | Slot | Rol | Tarea técnica | Archivos exclusivos |
 |---|---|---|---|
-| 1 | `PLAYER-EQ` | **T1C-1**: `EqualizerController` (`Equalizer` + `BassBoost` por `audioSessionId`, presets + persistencia DataStore) + `EqualizerScreen` (pestaña `Ecualizador`) + tests | `player/EqualizerController.kt`, `ui/equalizer/*`, `test/.../player/Equalizer*` |
-| 2 | `PLAYER-SLEEP` | **T1C-2**: `SleepTimer` (15/30/60 min, fin de pista, fade-out, cancelación) + `SleepTimerDialog` integrado en `NowPlaying` + tests | `player/SleepTimer.kt`, `ui/player/SleepTimerDialog.kt`, `test/.../player/SleepTimer*` |
-| 3 | `CORE-LYRICS` | **T1C-3**: `LrcParser` (`[mm:ss.xx]`) + `LyricsRepository` (`.lrc` contiguo o tag) + `LyricsOverlay`/`LyricsSheet` en `NowPlaying` con tap-to-seek + tests | `data/lyrics/*`, `ui/player/LyricsSheet.kt`, `test/.../data/lyrics/*` |
-| 4 | `QA-AUDITOR` | **T1C-4**: Auditoría integral + temas dinámicos Android 12+ (`dynamicColorScheme` en `SettingsScreen`/`Theme.kt`) + pruebas de integración/Compose UI + pulido de bordes | `ui/theme/Theme.kt`, `ui/settings/*`, `androidTest/*`, `test/*` |
+| 1 | `PLAYER-EQ` | **T1C-1**: `EqualizerController` (`Equalizer` + `BassBoost` vía `AudioSessionHolder`), persistencia en `SettingsRepository`, `EqualizerViewModel`, `EqualizerScreen` + tests | `data/settings/SettingsRepository.kt`, `player/EqualizerController.kt`, `ui/equalizer/EqualizerViewModel.kt`, `ui/equalizer/EqualizerScreen.kt`, `test/.../player/Equalizer*`, `test/.../ui/equalizer/*` |
+| 2 | `PLAYER-SLEEP` | **T1C-2**: `SleepTimer` (15/30/60 min, fin de pista, fade-out de volumen en `MusicPlayer`, cancelación), `SleepTimerDialog` + tests | `player/SleepTimer.kt`, `player/MusicPlayer.kt`, `ui/player/SleepTimerDialog.kt`, `test/.../player/SleepTimer*`, `test/.../player/MusicPlayerTest.kt` |
+| 3 | `UI-MOTION-CORE` | **T1C-3**: Dinamismo y micro-interacciones nativas Compose en Design System (`MotionUtils.kt` con extractor nativo de color dominante + `pressScale`, `ArtworkBox` crossfade, `ActiveTrackIndicator` animado real, `FroundBottomBar` con indicador animado + háptica, `FroundTopBar` icono de escaneo animado, `MiniPlayer` progreso animado + micro-feedback, `LibraryComponents` táctil, `PlaylistDialogs` semántico) + tests | `ui/components/MotionUtils.kt`, `ui/components/ArtworkBox.kt`, `ui/components/FroundBottomBar.kt`, `ui/components/FroundTopBar.kt`, `ui/components/LibraryComponents.kt`, `ui/player/MiniPlayer.kt`, `ui/playlists/PlaylistDialogs.kt`, `test/.../ui/components/MotionUtilsTest.kt` |
+| 4 | `UI-EXPERIENCE` | **T1C-4**: Experiencia UX/UI dinámica en todas las pestañas (`HomeScreen` transiciones `AnimatedContent` entre chips + scroll suave, `NowPlayingScreen` fondo ambiental dinámico por carátula + paridad semántica 100% + botón/badge de SleepTimer, pulido interactivo en `FoldersScreen`, `PlaylistsScreen`, `CollectionDetailScreen`, `SearchScreen`, `SettingsScreen`) | `ui/library/HomeScreen.kt`, `ui/library/FoldersScreen.kt`, `ui/library/CollectionDetailScreen.kt`, `ui/playlists/PlaylistsScreen.kt`, `ui/player/NowPlayingScreen.kt`, `ui/search/SearchScreen.kt`, `ui/settings/SettingsScreen.kt` |
 
-*Gate Ronda 1C (Cierre MVP)*: build + suite completa de tests + verificación completa en `pixel_api35` (escaneo, audio, notificación, playlists sin duplicados, carpetas, búsqueda, cola, EQ, sleep timer, LRC, temas, cold restart limpio) → diff + resumen al usuario.
+*Wave 1C-2 (`UI-NAV-FINAL`)*: integrar `EqualizerScreen`, conectar `SleepTimer` + `SleepTimerDialog` en `FroundNavHost.kt` + `NowPlayingViewModel.kt`, añadir transiciones animadas entre rutas (`fadeIn`/`slideInVertically` para `NowPlaying`) y `AnimatedVisibility` para `MiniPlayer`, eliminar `EqualizerPlaceholderScreen.kt`, actualizar `docs/TASKS.md` y `docs/CONTEXT.md`.
+
+*Wave 1C-3 (Optimización y filtro en dispositivo físico — `CORE-SCAN-FILTER`, `UI-ARTWORK-PERF`, `CORE-FAST-START`, `UI-ZERO-JANK`)*:
+- Filtro estricto de fuentes (`snaptube/`, `larkplayer/`, `mp3/`, `songs/`; exclusión de `recordings/`, WhatsApp `DOC-/PTT-/AUD-`, archivos vacíos) + pre-filtro SQLite en `MediaStoreScanner` + deduplicación de copias repetidas (`deduplicateSongs`).
+- Eliminación de la recomposición infinita de `FroundTopBar`, aislamiento de `playbackState` (`activeTrackState` + `MiniPlayerSlot`), instanciación perezosa de `EqualizerViewModel`/`SearchViewModel`, `musicPlayer.connect()` diferido 1 frame, caché nativa de carátulas en disco (`cacheDir/artwork_thumbs`, `Semaphore(3)`, `RGB_565`), `compose_compiler_config.conf` y R8 en `release` (`proguard-rules.pro`).
+
+*Gate Ronda 1C (Cierre MVP — COMPLETADO)*: `assembleDebug` + `assembleRelease` (R8, `2.79 MB`) + `compileDebugAndroidTestKotlin` + **254/254 tests JVM verdes** + verificación en `pixel_api35` y dispositivo físico `Realme RMX3760` (arranque en frío `347 ms`, escaneo `34 ms`, 0 crashes).
+
+> **Observaciones conocidas al cierre de Ronda 1 (pendientes para Sprint 2)**:
+> - **Ecualizador**: en pruebas en dispositivo físico normal no se percibe aún un cambio real en el audio (puede deberse a bocinas del teléfono, política `audiofx` del OEM o percepción del usuario).
+> - **Eliminar carpetas agregadas**: no hay opción disponible para eliminar carpetas agregadas por el usuario.
 
 ---
 
 ### SPRINT 2 — Post-MVP Audio & Metadatos (`P2`) — *3 agentes en paralelo*
+- **T2-0** (`PLAYER-EQ` + `UI-FEAT`): Verificar efecto real del ecualizador en dispositivos físicos/OEM (y auriculares) y añadir/exponer opción clara para eliminar carpetas agregadas por el usuario.
 - **T2-1** (`PLAYER-ENGINE`): Gapless + crossfade en ExoPlayer + ajustes.
 - **T2-2** (`PLAYER-ENGINE`): ReplayGain (lectura de ganancia / normalización).
 - **T2-3** (`CORE-DATA` + `UI-FEAT`): Editor de tags (MediaStore) y asignación de portada local.

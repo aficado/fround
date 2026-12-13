@@ -43,9 +43,25 @@ class AudioSourceConfigTest {
         assertTrue(isAllowedAudioEntry("Download/song.mp3", 0, 0, 0))
         assertTrue(isAllowedAudioEntry("Downloads/song.mp3", 0, 0, 0))
         assertTrue(isAllowedAudioEntry("Audio/song.mp3", 0, 0, 0))
-        assertTrue(isAllowedAudioEntry("Recordings/song.mp3", 0, 0, 0))
         assertTrue(isAllowedAudioEntry("Podcasts/episode.mp3", 0, 0, 0))
         assertTrue(isAllowedAudioEntry("Audiobooks/book.m4a", 0, 0, 0))
+    }
+
+    @Test
+    fun `music and download manager folders are accepted`() {
+        assertTrue(isAllowedAudioEntry("snaptube/download/SnapTube Audio/song.mp3", 0, 0, 0))
+        assertTrue(isAllowedAudioEntry("larkplayer/song.mp3", 0, 0, 0))
+        assertTrue(isAllowedAudioEntry("mp3/song.mp3", 0, 0, 0))
+        assertTrue(isAllowedAudioEntry("songs/song.mp3", 0, 0, 0))
+    }
+
+    @Test
+    fun `recordings folders are rejected`() {
+        // Las grabaciones de voz del teléfono no son música.
+        assertFalse(isAllowedAudioEntry("Recordings/song.mp3", 0, 0, 0))
+        assertFalse(isAllowedAudioEntry("Music/recordings/clip.m4a", 0, 0, 0))
+        assertFalse(isAllowedAudioEntry("Music/CallRecord/2026-01-01.m4a", 0, 0, 0))
+        assertFalse(isAllowedAudioEntry("Music/SoundRecorder/note.opus", 0, 0, 0))
     }
 
     @Test
@@ -65,7 +81,7 @@ class AudioSourceConfigTest {
     @Test
     fun `backslash separators are normalized to slash`() {
         assertTrue(isAllowedAudioEntry("Music\\Rock\\song.mp3", 0, 0, 0))
-        assertTrue(isAllowedAudioEntry("Recordings\\note.m4a", 0, 0, 0))
+        assertTrue(isAllowedAudioEntry("Download\\App\\media\\note.m4a", 0, 0, 0))
     }
 
     @Test
@@ -89,6 +105,65 @@ class AudioSourceConfigTest {
         assertTrue(isAllowedAudioEntry(null, 0, 0, 0))
         assertTrue(isAllowedAudioEntry("", 0, 0, 0))
         assertTrue(isAllowedAudioEntry("   ", 0, 0, 0))
+    }
+
+    // ---- isAllowedAudioEntry: notas de voz y grabaciones (WhatsApp/Telegram) ----
+
+    @Test
+    fun `whatsapp exported document folders are rejected even under download`() {
+        assertFalse(isAllowedAudioEntry("Download/DOC-20260802-WA0036 (3)/PTT-20260706-WA0001.opus", 0, 0, 0))
+        assertFalse(isAllowedAudioEntry("Download/DOC-20260802-WA0036/song.mp3", 0, 0, 0))
+        assertFalse(isAllowedAudioEntry("download/doc-20260802-wa0036/song.mp3", 0, 0, 0))
+    }
+
+    @Test
+    fun `whatsapp generated file names are rejected via display name`() {
+        assertFalse(isAllowedAudioEntry("Download/", 0, 0, 0, displayName = "PTT-20260706-WA0012.opus"))
+        assertFalse(isAllowedAudioEntry("Download/", 0, 0, 0, displayName = "AUD-20260706-WA0005.mp3"))
+        assertFalse(isAllowedAudioEntry("Download/", 0, 0, 0, displayName = "DOC-20260802-WA0036.mp3"))
+        // Insensible a mayúsculas.
+        assertFalse(isAllowedAudioEntry("Download/", 0, 0, 0, displayName = "PTT-20260706-WA0012.OPUS"))
+    }
+
+    @Test
+    fun `whatsapp generated file names are rejected via relative path last segment`() {
+        // Sin displayName explícito: se usa el último segmento de la ruta.
+        assertFalse(isAllowedAudioEntry("Download/PTT-20260706-WA0001.opus", 0, 0, 0))
+        assertFalse(isAllowedAudioEntry("Music/AUD-20260706-WA0002.mp3", 0, 0, 0))
+    }
+
+    @Test
+    fun `voice notes and recordings are rejected under any standard folder`() {
+        assertFalse(isAllowedAudioEntry("Download/WhatsApp/Media/WhatsApp Voice Notes/song.opus", 0, 0, 0))
+        assertFalse(isAllowedAudioEntry("Music/Voice Notes/song.m4a", 0, 0, 0))
+        assertFalse(isAllowedAudioEntry("Download/VoiceNote/song.m4a", 0, 0, 0))
+        assertFalse(isAllowedAudioEntry("Music/voice_note/song.m4a", 0, 0, 0))
+        assertFalse(isAllowedAudioEntry("Download/Telegram Audio/song.mp3", 0, 0, 0))
+    }
+
+    // ---- isAllowedAudioEntry: tamaño y duración --------------------------------
+
+    @Test
+    fun `ghost files with zero or negative size or duration are rejected`() {
+        assertFalse(isAllowedAudioEntry("Music/song.mp3", 0, 0, 0, sizeBytes = 0L))
+        assertFalse(isAllowedAudioEntry("Music/song.mp3", 0, 0, 0, sizeBytes = -1L))
+        assertFalse(isAllowedAudioEntry("Music/song.mp3", 0, 0, 0, durationMs = 0L))
+        assertFalse(isAllowedAudioEntry("Music/song.mp3", 0, 0, 0, durationMs = -1L))
+    }
+
+    @Test
+    fun `entries with positive size and duration are accepted`() {
+        assertTrue(isAllowedAudioEntry(
+            "Music/song.mp3", 0, 0, 0,
+            durationMs = 180_000L, sizeBytes = 5_000_000L
+        ))
+    }
+
+    @Test
+    fun `junk check still applies when relative path is blank`() {
+        // API 26-28: sin ruta, pero el nombre de archivo delata nota de voz.
+        assertFalse(isAllowedAudioEntry(null, 0, 0, 0, displayName = "PTT-20260706-WA0001.opus"))
+        assertTrue(isAllowedAudioEntry(null, 0, 0, 0, displayName = "song.mp3"))
     }
 
     // ---- extractFolderName -----------------------------------------------------

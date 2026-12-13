@@ -78,6 +78,8 @@ class MusicPlayerTest {
         var shuffleModeEnabled = false
         // Nombre distinto del método de la interfaz para no colisionar en la JVM.
         var currentRepeatMode = Player.REPEAT_MODE_OFF
+        // Nombre distinto del método de la interfaz (setVolume) para no colisionar en la JVM.
+        var currentVolume = 1f
 
         override fun setMediaItems(mediaItems: List<MediaItem>, startIndex: Int) {
             calls.add("setMediaItems(${mediaItems.map { it.mediaId }}, $startIndex)")
@@ -118,6 +120,11 @@ class MusicPlayerTest {
         override fun setRepeatMode(repeatMode: Int) {
             calls.add("setRepeatMode($repeatMode)")
             currentRepeatMode = repeatMode
+        }
+
+        override fun setVolume(volume: Float) {
+            calls.add("setVolume($volume)")
+            this.currentVolume = volume
         }
 
         override fun currentMediaItem() = currentMediaItem
@@ -656,5 +663,62 @@ class MusicPlayerTest {
             fake.calls
         )
         assertEquals(PlaybackState(), player.playbackState.value)
+    }
+
+    // --- Ronda 1C (T1C-2): pausa y volumen para el temporizador de sueño ---
+
+    @Test
+    fun `pause stops playback through the controller`() {
+        val player = newPlayer()
+        val fake = FakeController()
+        player.onControllerConnected(fake)
+        player.playQueue(listOf(song), startIndex = 0) // reproduciendo
+
+        player.pause()
+
+        assertEquals(false, fake.playing)
+        assertEquals("pause", fake.calls.last())
+    }
+
+    @Test
+    fun `pause before connection is queued and executed on connect`() {
+        val player = newPlayer()
+        val fake = FakeController()
+
+        player.pause() // pendiente: aún no hay controller
+        assertEquals(emptyList<String>(), fake.calls)
+
+        player.onControllerConnected(fake)
+        assertEquals(listOf("pause"), fake.calls)
+    }
+
+    @Test
+    fun `setVolume routes to the controller clamped to the valid range`() {
+        val player = newPlayer()
+        val fake = FakeController()
+        player.onControllerConnected(fake)
+
+        player.setVolume(0.5f)
+        player.setVolume(-1.5f) // clampea al mínimo
+        player.setVolume(2.5f) // clampea al máximo
+
+        assertEquals(
+            listOf("setVolume(0.5)", "setVolume(0.0)", "setVolume(1.0)"),
+            fake.calls
+        )
+        assertEquals(1.0f, fake.currentVolume, 0f)
+    }
+
+    @Test
+    fun `setVolume before connection is queued and executed on connect`() {
+        val player = newPlayer()
+        val fake = FakeController()
+
+        player.setVolume(0.25f) // pendiente: aún no hay controller
+        assertEquals(emptyList<String>(), fake.calls)
+
+        player.onControllerConnected(fake)
+        assertEquals(listOf("setVolume(0.25)"), fake.calls)
+        assertEquals(0.25f, fake.currentVolume, 0f)
     }
 }

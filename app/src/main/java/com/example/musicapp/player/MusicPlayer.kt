@@ -57,6 +57,10 @@ internal interface PlayerController {
     fun previous()
     fun setShuffle(shuffleEnabled: Boolean)
     fun setRepeatMode(repeatMode: Int)
+
+    /** Ajusta el volumen de reproducción; el valor llega clampeado a `[0f, 1f]`. */
+    fun setVolume(volume: Float)
+
     fun currentMediaItem(): MediaItem?
     fun isShuffleEnabled(): Boolean
     fun getRepeatMode(): Int
@@ -321,6 +325,22 @@ class MusicPlayer @Inject constructor(
     }
 
     /**
+     * Pausa la reproducción sin alternar (lo usa el temporizador de sueño al
+     * terminar el fade-out; ronda 1C, T1C-2).
+     */
+    fun pause() {
+        submit { it.pause() }
+    }
+
+    /**
+     * Ajusta el volumen de reproducción en `[0f, 1f]` (fuera de rango se
+     * clampea). Lo usa el fade-out del temporizador de sueño (T1C-2).
+     */
+    fun setVolume(volume: Float) {
+        submit { it.setVolume(volume.coerceIn(0f, 1f)) }
+    }
+
+    /**
      * Salta a la posición [positionMs] (ms) de la pista actual. Se clampea a
      * `>= 0` y se refleja de inmediato en [playbackState]; el seek se enruta al
      * controller (o queda encolado si aún no conectó).
@@ -535,6 +555,9 @@ private class MediaControllerAdapter(private val controller: MediaController) : 
     override fun previous() = controller.seekToPreviousMediaItem()
     override fun setShuffle(shuffleEnabled: Boolean) = controller.setShuffleModeEnabled(shuffleEnabled)
     override fun setRepeatMode(repeatMode: Int) = controller.setRepeatMode(repeatMode)
+    override fun setVolume(volume: Float) {
+        controller.volume = volume.coerceIn(0f, 1f)
+    }
     override fun currentMediaItem(): MediaItem? = controller.currentMediaItem
     override fun isShuffleEnabled() = controller.shuffleModeEnabled
     override fun getRepeatMode() = controller.repeatMode

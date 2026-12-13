@@ -22,7 +22,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
 import com.example.musicapp.data.settings.AppThemeMode
 import com.example.musicapp.player.MusicPlayer
 import com.example.musicapp.ui.library.LibraryViewModel
@@ -77,8 +77,9 @@ class MainActivity : ComponentActivity() {
             val view = LocalView.current
             // `isAppearanceLight*Bars = true` significa fondo CLARO → iconos OSCUROS;
             // `false` significa fondo OSCURO → iconos CLAROS. Por eso el valor es la
-            // negación de `darkTheme` (no `darkTheme` a secas).
-            SideEffect {
+            // negación de `darkTheme` (no `darkTheme` a secas). Solo se ejecuta al
+            // CAMBIAR el tema (no en cada recomposición).
+            LaunchedEffect(darkTheme) {
                 val window = (view.context as? Activity)?.window
                 if (window != null) {
                     val insetsController = WindowCompat.getInsetsController(window, view)
@@ -94,7 +95,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        musicPlayer.connect()
+        // Diferido 1 frame: el primer frame de la UI se pinte de inmediato sin
+        // esperar a que MusicService/ExoPlayer/AudioFlinger arranquen encima del
+        // primer draw. Si la actividad ya no está STARTED al ejecutarse, se cancela.
+        window.decorView.post {
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) musicPlayer.connect()
+        }
     }
 
     override fun onStop() {

@@ -22,7 +22,12 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            // Firma local de depuración para poder instalar y perfilar
+            // release localmente; sustituir por keystore de producción
+            // antes de publicar en tienda.
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -48,6 +53,12 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+}
+
+// Compilador Compose: declara estables los modelos de dominio (Kotlin puro)
+// mediante app/compose_compiler_config.conf para ahorrar recomposiciones.
+composeCompiler {
+    stabilityConfigurationFile.set(layout.projectDirectory.file("compose_compiler_config.conf"))
 }
 
 dependencies {

@@ -20,6 +20,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -38,11 +39,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.musicapp.domain.model.Playlist
-import com.example.musicapp.ui.theme.AccentCyan
-import com.example.musicapp.ui.theme.ObsidianCardElevated
-import com.example.musicapp.ui.theme.TextMuted
-import com.example.musicapp.ui.theme.TextPrimary
-import com.example.musicapp.ui.theme.TextSecondary
 
 /**
  * Diálogo de creación/renombrado de playlists (tarea T1B-2).
@@ -73,12 +69,12 @@ fun CreateOrRenamePlaylistDialog(
         },
         confirmButton = {
             TextButton(onClick = { onConfirm(name) }, enabled = name.isNotBlank()) {
-                Text(confirmLabel, color = AccentCyan, fontWeight = FontWeight.SemiBold)
+                Text(confirmLabel, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancelar", color = TextSecondary)
+                Text("Cancelar", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     )
@@ -109,9 +105,9 @@ fun AddToPlaylistDialog(
                 .padding(bottom = 28.dp)
         ) {
             Text("Añadir a playlist", fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.height(2.dp))
-            Text(songTitle, fontSize = 12.5.sp, color = TextSecondary,
+            Text(songTitle, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(12.dp))
 
@@ -140,7 +136,7 @@ fun AddToPlaylistDialog(
             } else {
                 if (playlists.isEmpty()) {
                     Text("Aún no hay listas. Crea la primera para guardar esta canción.",
-                        fontSize = 12.5.sp, color = TextMuted)
+                        fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(10.dp))
                 }
                 playlists.forEach { playlist ->
@@ -184,18 +180,22 @@ private fun PlaylistPickerRow(
     ) {
         Box(
             modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))
-                .background(ObsidianCardElevated),
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center
         ) {
             Icon(Icons.Rounded.QueueMusic, contentDescription = null,
-                tint = AccentCyan, modifier = Modifier.size(20.dp))
+                tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
         }
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(playlist.name, fontSize = 14.sp, fontWeight = FontWeight.Medium,
-                color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(1.dp))
-            Text("${playlist.songCount} temas", fontSize = 11.5.sp, color = TextMuted)
+            Text(
+                text = if (playlist.songCount == 1) "1 canción" else "${playlist.songCount} canciones",
+                fontSize = 11.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

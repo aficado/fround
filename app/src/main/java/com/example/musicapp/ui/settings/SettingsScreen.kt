@@ -1,6 +1,14 @@
 package com.example.musicapp.ui.settings
 
 import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,10 +38,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -101,16 +112,24 @@ fun SettingsScreen(
                 subtitle = "Buscar nuevas canciones",
                 onClick = onRescanClick
             )
-            if (uiState.customFolderUris.isNotEmpty()) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
-                Text(
-                    text = "Carpetas añadidas",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 10.dp, bottom = 2.dp)
-                )
-                uiState.customFolderUris.sorted().forEach { uri ->
-                    AddedFolderRow(uri = uri, onRemove = { onRemoveFolder(uri) })
+            // Lista de carpetas añadidas con entrada/salida suave (T1C-4).
+            AnimatedVisibility(
+                visible = uiState.customFolderUris.isNotEmpty(),
+                enter = fadeIn(tween(220)) + expandVertically(expandFrom = Alignment.Top),
+                exit = fadeOut(tween(160)) + shrinkVertically(shrinkTowards = Alignment.Top),
+                label = "settings_added_folders"
+            ) {
+                Column {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
+                    Text(
+                        text = "Carpetas añadidas",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 10.dp, bottom = 2.dp)
+                    )
+                    uiState.customFolderUris.sorted().forEach { uri ->
+                        AddedFolderRow(uri = uri, onRemove = { onRemoveFolder(uri) })
+                    }
                 }
             }
         }
@@ -146,11 +165,21 @@ private fun SettingsSection(title: String, content: @Composable ColumnScope.() -
 /** Fila de opción de tema con indicador de selección circular en `primary`. */
 @Composable
 private fun ThemeOptionRow(label: String, selected: Boolean, onClick: () -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    // Indicador radial animado: color y grosor del borde transicionan suaves.
+    val indicatorColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = tween(220), label = "theme_indicator_color"
+    )
+    val indicatorWidth by animateDpAsState(
+        targetValue = if (selected) 5.dp else 1.5.dp,
+        animationSpec = tween(220), label = "theme_indicator_width"
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
+            .clickable(onClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onClick() })
             .padding(horizontal = 4.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -165,11 +194,7 @@ private fun ThemeOptionRow(label: String, selected: Boolean, onClick: () -> Unit
             Modifier
                 .size(16.dp)
                 .clip(RoundedCornerShape(50))
-                .border(
-                    width = if (selected) 5.dp else 1.5.dp,
-                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    shape = RoundedCornerShape(50)
-                )
+                .border(width = indicatorWidth, color = indicatorColor, shape = RoundedCornerShape(50))
         )
     }
 }
@@ -183,11 +208,12 @@ private fun LibraryActionRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val haptics = LocalHapticFeedback.current
     Row(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
+            .clickable(onClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onClick() })
             .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

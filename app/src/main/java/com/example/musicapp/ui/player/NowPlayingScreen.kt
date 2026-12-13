@@ -1,34 +1,14 @@
 package com.example.musicapp.ui.player
 
 import android.graphics.Bitmap
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.PlaylistAdd
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.RepeatOne
-import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,15 +17,16 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,47 +39,44 @@ import com.example.musicapp.ui.components.ArtworkBox
 import com.example.musicapp.ui.components.FormatBadge
 import com.example.musicapp.ui.components.formatDurationMs
 import com.example.musicapp.ui.theme.FroundAccentGradient
-import com.example.musicapp.ui.theme.TextMuted
 
 /**
- * Now Playing (T1B-3, US-4.1): carátula grande, seekbar interactivo y controles
- * sobre Obsidiana fiel a `example.webp`. Sin estado propio: todo entra por
- * [playbackState] y sale por callbacks; el botón de cola abre [QueueSheetContent].
- * Los colores se leen de `MaterialTheme.colorScheme` (UX_UI_SPEC §2).
+ * Now Playing (T1C-4): carátula viva, fondo ambiental teñido por la carátula
+ * (muestreo nativo 8×8) y controles con feedback táctil; el acceso de
+ * temporizador entra por [sleepTimerLabel]/[onOpenSleepTimer] (opcionales).
+ * Colores 100% semánticos del tema; gradiente de marca con icono blanco
+ * fijo solo en el botón central (UX_UI_SPEC §2).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NowPlayingScreen(
     playbackState: PlaybackState,
     loadArtwork: suspend (String) -> Bitmap?,
-    onBack: () -> Unit,
-    onTogglePlayPause: () -> Unit,
-    onPrevious: () -> Unit,
-    onNext: () -> Unit,
-    onSeekTo: (Long) -> Unit,
-    onToggleShuffle: () -> Unit,
-    onCycleRepeat: () -> Unit,
-    onAddToPlaylist: (Song) -> Unit,
-    onOpenEqualizer: () -> Unit,
-    onPlayIndexInQueue: (Int) -> Unit,
-    onMoveQueueItem: (Int, Int) -> Unit,
-    onRemoveQueueItem: (Int) -> Unit,
+    onBack: () -> Unit, onTogglePlayPause: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit,
+    onSeekTo: (Long) -> Unit, onToggleShuffle: () -> Unit, onCycleRepeat: () -> Unit,
+    onAddToPlaylist: (Song) -> Unit, onOpenEqualizer: () -> Unit,
+    onPlayIndexInQueue: (Int) -> Unit, onMoveQueueItem: (Int, Int) -> Unit, onRemoveQueueItem: (Int) -> Unit,
+    sleepTimerLabel: String? = null, onOpenSleepTimer: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val song = playbackState.currentSong
     var showQueueSheet by remember { mutableStateOf(false) }
-
-    Column(
-        modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 12.dp)
-    ) {
+    val artwork by produceState<Bitmap?>(null, song?.uri) { value = song?.let { loadArtwork(it.uri) } }
+    // Fondo ambiental: tono promedio de la carátula, animado al cambiar canción.
+    val ambientTint by animateColorAsState(
+        remember(artwork) { ambientTintOf(artwork) } ?: MaterialTheme.colorScheme.primary, tween(450), label = "np_ambient"
+    )
+    val ambientBrush = Brush.verticalGradient(
+        0f to ambientTint.copy(alpha = 0.18f),
+        0.5f to MaterialTheme.colorScheme.background, 1f to MaterialTheme.colorScheme.background
+    )
+    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).background(ambientBrush).padding(horizontal = 12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
                 Icon(Icons.Rounded.KeyboardArrowDown, "Volver", tint = MaterialTheme.colorScheme.onSurface)
             }
-            Text(
-                "Reproduciendo", Modifier.weight(1f), textAlign = TextAlign.Center,
-                fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Text("Reproduciendo", Modifier.weight(1f), textAlign = TextAlign.Center, fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
             IconButton(onClick = { showQueueSheet = true }) {
                 Icon(Icons.AutoMirrored.Rounded.QueueMusic, "Cola de reproducción", tint = MaterialTheme.colorScheme.onSurface)
             }
@@ -109,14 +87,14 @@ fun NowPlayingScreen(
             }
         } else {
             NowPlayingBody(
-                song, playbackState, loadArtwork, onTogglePlayPause, onPrevious, onNext,
+                song, artwork, playbackState, onTogglePlayPause, onPrevious, onNext,
                 onSeekTo, onToggleShuffle, onCycleRepeat, onAddToPlaylist,
                 onOpenQueue = { showQueueSheet = true }, onOpenEqualizer = onOpenEqualizer,
+                sleepTimerLabel = sleepTimerLabel, onOpenSleepTimer = onOpenSleepTimer,
                 modifier = Modifier.weight(1f)
             )
         }
     }
-
     if (showQueueSheet) {
         ModalBottomSheet(onDismissRequest = { showQueueSheet = false }) {
             QueueSheetContent(
@@ -130,45 +108,41 @@ fun NowPlayingScreen(
     }
 }
 
-/** Cuerpo con canción actual: carátula 280dp, infos, seek, controles y accesos. */
+/** Cuerpo de la canción actual: carátula viva, infos, seek, controles y accesos. */
 @Composable
 private fun NowPlayingBody(
-    song: Song,
-    playbackState: PlaybackState,
-    loadArtwork: suspend (String) -> Bitmap?,
+    song: Song, artwork: Bitmap?, playbackState: PlaybackState,
     onTogglePlayPause: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit,
     onSeekTo: (Long) -> Unit, onToggleShuffle: () -> Unit, onCycleRepeat: () -> Unit,
     onAddToPlaylist: (Song) -> Unit, onOpenQueue: () -> Unit, onOpenEqualizer: () -> Unit,
-    modifier: Modifier = Modifier
+    sleepTimerLabel: String?, onOpenSleepTimer: () -> Unit, modifier: Modifier = Modifier
 ) {
-    val artwork by produceState<Bitmap?>(initialValue = null, key1 = song.uri) {
-        value = loadArtwork(song.uri)
-    }
-    Column(
-        modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
+    // Carátula viva: cobra presencia al reproducir; se contrae sutil al pausar.
+    val artworkScale by animateFloatAsState(
+        if (playbackState.isPlaying) 1f else 0.93f,
+        spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow), label = "np_artwork_scale"
+    )
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(12.dp))
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            ArtworkBox(
-                bitmap = artwork, contentDescription = song.title, size = 280.dp, cornerRadius = 20.dp
-            )
+            ArtworkBox(bitmap = artwork, contentDescription = song.title, size = 280.dp, cornerRadius = 20.dp,
+                modifier = Modifier.scale(artworkScale))
         }
         Spacer(Modifier.height(20.dp))
         TrackInfoRow(song) { onAddToPlaylist(song) }
         Spacer(Modifier.height(4.dp))
         SeekRow(playbackState.positionMs, playbackState.durationMs, onSeekTo)
         Spacer(Modifier.height(4.dp))
-        PlaybackControlsRow(
-            isPlaying = playbackState.isPlaying,
-            shuffleEnabled = playbackState.shuffleEnabled,
-            repeatMode = playbackState.repeatMode,
-            onTogglePlayPause = onTogglePlayPause, onPrevious = onPrevious, onNext = onNext,
-            onToggleShuffle = onToggleShuffle, onCycleRepeat = onCycleRepeat
-        )
+        PlaybackControlsRow(playbackState.isPlaying, playbackState.shuffleEnabled, playbackState.repeatMode,
+            onTogglePlayPause, onPrevious, onNext, onToggleShuffle, onCycleRepeat)
         Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             NowPlayingLink("Cola (${playbackState.queue.size})", onOpenQueue)
+            if (sleepTimerLabel != null) {
+                NowPlayingLink(sleepTimerLabel, onOpenSleepTimer, active = true, icon = Icons.Rounded.Bedtime)
+            } else {
+                NowPlayingLink("Temporizador", onOpenSleepTimer)
+            }
             NowPlayingLink("Ecualizador", onOpenEqualizer)
         }
         Spacer(Modifier.height(16.dp))
@@ -180,15 +154,11 @@ private fun NowPlayingBody(
 private fun TrackInfoRow(song: Song, onAddToPlaylist: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(
-                song.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1, overflow = TextOverflow.Ellipsis
-            )
+            Text(song.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(3.dp))
-            Text(
-                song.artist, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1, overflow = TextOverflow.Ellipsis
-            )
+            Text(song.artist, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (song.formatLabel != null) {
             FormatBadge(label = song.formatLabel)
@@ -200,18 +170,14 @@ private fun TrackInfoRow(song: Song, onAddToPlaylist: () -> Unit) {
     }
 }
 
-/**
- * Seekbar interactivo con estado de arrastre local: mientras el usuario
- * arrastra, el valor del slider y el tiempo izquierdo mostrado son los del
- * gesto (avance en vivo, sin saltar con el ticker del player); al soltar se
- * emite el seek.
- */
+/** Seekbar con arrastre local: el tiempo izquierdo sigue el gesto en vivo. */
 @Composable
 private fun SeekRow(positionMs: Long, durationMs: Long, onSeekTo: (Long) -> Unit) {
     var dragging by remember { mutableStateOf(false) }
     var dragValue by remember { mutableStateOf(0f) }
     val safeDuration = durationMs.coerceAtLeast(0L)
     val sliderValue = if (dragging) dragValue else positionMs.coerceIn(0L, safeDuration).toFloat()
+    val timeColor = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxWidth()) {
         Slider(
             value = sliderValue,
@@ -226,66 +192,89 @@ private fun SeekRow(positionMs: Long, durationMs: Long, onSeekTo: (Long) -> Unit
             )
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            // T1B-FIX: el tiempo izquierdo sigue el gesto en vivo durante el arrastre.
-            Text(formatDurationMs(if (dragging) dragValue.toLong() else positionMs), fontSize = 11.sp, color = TextMuted)
-            Text(formatDurationMs(durationMs), fontSize = 11.sp, color = TextMuted)
+            Text(formatDurationMs(if (dragging) dragValue.toLong() else positionMs), fontSize = 11.sp, color = timeColor)
+            Text(formatDurationMs(durationMs), fontSize = 11.sp, color = timeColor)
         }
     }
 }
 
-/** Controles: shuffle, anterior, play/pausa central con gradiente, siguiente, repeat. */
+/** Controles con feedback táctil: shuffle, anterior, play/pausa, siguiente, repeat. */
 @Composable
 private fun PlaybackControlsRow(
-    isPlaying: Boolean,
-    shuffleEnabled: Boolean,
-    repeatMode: RepeatMode,
+    isPlaying: Boolean, shuffleEnabled: Boolean, repeatMode: RepeatMode,
     onTogglePlayPause: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit,
     onToggleShuffle: () -> Unit, onCycleRepeat: () -> Unit
 ) {
-    Row(
-        Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceEvenly
-    ) {
-        IconButton(onClick = onToggleShuffle) {
-            Icon(
-                Icons.Rounded.Shuffle, "Aleatorio",
-                tint = if (shuffleEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-            )
+    val haptics = LocalHapticFeedback.current
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
+        IconButton(onClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onToggleShuffle() }) {
+            Icon(Icons.Rounded.Shuffle, "Aleatorio",
+                tint = if (shuffleEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
         }
         IconButton(onClick = onPrevious) {
             Icon(Icons.Rounded.SkipPrevious, "Anterior", tint = MaterialTheme.colorScheme.onSurface)
         }
         Box(
-            modifier = Modifier.size(64.dp).clip(CircleShape)
-                .background(FroundAccentGradient, CircleShape)
-                .clickable(onClick = onTogglePlayPause),
+            modifier = Modifier.size(64.dp).clip(CircleShape).background(FroundAccentGradient, CircleShape)
+                .clickable(onClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onTogglePlayPause() }),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                if (isPlaying) "Pausa" else "Reproducir",
-                tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(30.dp)
-            )
+            AnimatedContent(targetState = isPlaying, label = "np_play_pause",
+                transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(100)) }) { playing ->
+                Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    if (playing) "Pausa" else "Reproducir", tint = Color.White, modifier = Modifier.size(30.dp))
+            }
         }
         IconButton(onClick = onNext) {
             Icon(Icons.Rounded.SkipNext, "Siguiente", tint = MaterialTheme.colorScheme.onSurface)
         }
-        IconButton(onClick = onCycleRepeat) {
+        IconButton(onClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onCycleRepeat() }) {
             val repeatIcon = if (repeatMode == RepeatMode.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat
-            Icon(
-                repeatIcon, "Repetir",
-                tint = if (repeatMode != RepeatMode.OFF) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Icon(repeatIcon, "Repetir",
+                tint = if (repeatMode != RepeatMode.OFF) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
-/** Acceso discreto de la fila inferior (Cola / Ecualizador). */
+/** Acceso discreto de la fila inferior (Cola / Temporizador / Ecualizador). */
 @Composable
-private fun NowPlayingLink(text: String, onClick: () -> Unit) {
-    Text(
-        text, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 4.dp)
-    )
+private fun NowPlayingLink(
+    text: String, onClick: () -> Unit, active: Boolean = false, icon: ImageVector? = null
+) {
+    val color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 4.dp)
+    ) {
+        if (icon != null) {
+            Icon(icon, null, tint = color, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(4.dp))
+        }
+        Text(text, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = color)
+    }
+}
+
+/**
+ * Tono ambiental promedio de [artwork]: muestreo nativo de una grilla 8×8 de
+ * píxeles (sin dependencias externas). Null si no se puede muestrear; el
+ * llamador aplica el fallback (primary del tema activo).
+ */
+private fun ambientTintOf(artwork: Bitmap?): Color? = try {
+    if (artwork == null || artwork.isRecycled) {
+        null
+    } else {
+        var red = 0; var green = 0; var blue = 0
+        for (row in 0 until 8) for (column in 0 until 8) {
+            // Píxel ARGB_8888 (0xAARRGGBB): se extraen los canales por bits.
+            val pixel = artwork.getPixel(column * artwork.width / 8, row * artwork.height / 8)
+            red += (pixel shr 16) and 0xFF
+            green += (pixel shr 8) and 0xFF
+            blue += pixel and 0xFF
+        }
+        // Promedio de 64 muestras normalizado a 0..1 para el constructor de Color.
+        val scale = 1f / (64f * 255f)
+        Color(red * scale, green * scale, blue * scale)
+    }
+} catch (_: Throwable) {
+    null
 }
