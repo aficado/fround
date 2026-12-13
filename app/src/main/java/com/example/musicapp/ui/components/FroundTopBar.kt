@@ -1,8 +1,6 @@
 package com.example.musicapp.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,7 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -21,28 +18,25 @@ import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.musicapp.ui.theme.FroundAccentGradient
-import com.example.musicapp.ui.theme.ObsidianBg
-import com.example.musicapp.ui.theme.ObsidianBorder
-import com.example.musicapp.ui.theme.ObsidianCard
-import com.example.musicapp.ui.theme.OfflineGreen
-import com.example.musicapp.ui.theme.TextPrimary
-import com.example.musicapp.ui.theme.TextSecondary
 
 /**
  * Top Bar minimalista de Fround (sin barra de búsqueda expandida).
  *
- * Izquierda: emblema con gradiente cian→violeta, marca "Fround" y pill
- * compacta "● Offline • N temas". Derecha: iconos colapsados de Búsqueda,
- * Ecualizador y Re-escanear.
+ * Izquierda: emblema con gradiente cian→violeta e icono blanco, marca "Fround"
+ * y un subtítulo sobrio con el número de canciones. Derecha: iconos colapsados
+ * de Búsqueda, Ecualizador y Re-escanear. Colores semánticos del tema
+ * (UX_UI_SPEC §2), sin jerga interna ni etiquetas de estado.
  */
 @Composable
 fun FroundTopBar(
@@ -55,11 +49,11 @@ fun FroundTopBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(ObsidianBg)
+            .background(MaterialTheme.colorScheme.background)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Emblema de marca: recuadro redondeado con gradiente cian→violeta.
+        // Emblema de marca: recuadro redondeado con gradiente cian→violeta e icono blanco.
         Box(
             modifier = Modifier
                 .size(38.dp)
@@ -70,7 +64,7 @@ fun FroundTopBar(
             Icon(
                 imageVector = Icons.Rounded.GraphicEq,
                 contentDescription = null,
-                tint = TextPrimary,
+                tint = Color.White,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -80,58 +74,35 @@ fun FroundTopBar(
                 text = "Fround",
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
-                color = TextPrimary
+                color = MaterialTheme.colorScheme.onBackground
             )
-            Spacer(Modifier.height(4.dp))
-            OfflinePill(songCount = songCount)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = if (songCount == 1) "1 canción" else "$songCount canciones",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
         IconButton(onClick = onSearchClick) {
             Icon(
                 imageVector = Icons.Rounded.Search,
                 contentDescription = "Buscar",
-                tint = TextSecondary
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         IconButton(onClick = onEqualizerClick) {
             Icon(
                 imageVector = Icons.Rounded.Tune,
                 contentDescription = "Ecualizador",
-                tint = TextSecondary
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         IconButton(onClick = onRescanClick) {
             Icon(
                 imageVector = Icons.Rounded.Sync,
                 contentDescription = "Re-escanear",
-                tint = TextSecondary
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-    }
-}
-
-/** Pill compacta "● Offline • N temas" con punto verde. */
-@Composable
-private fun OfflinePill(songCount: Int, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(50)
-    Row(
-        modifier = modifier
-            .clip(shape)
-            .background(ObsidianCard)
-            .border(1.dp, ObsidianBorder, shape)
-            .padding(horizontal = 8.dp, vertical = 3.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(6.dp)
-                .clip(CircleShape)
-                .background(OfflineGreen)
-        )
-        Text(
-            text = "Offline • $songCount temas",
-            fontSize = 11.sp,
-            color = TextSecondary
-        )
     }
 }

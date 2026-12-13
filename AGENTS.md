@@ -15,7 +15,11 @@ Este archivo se carga automáticamente en cada sesión de worker Qwen4 (`strata/
 ## 2. Reglas de producto cerradas (no alterar ni contradecir)
 
 - **Marca**: Nombre visible de la app en Top Bar = **Fround**.
-- **100% offline**: prohibido `INTERNET`, SDKs de red, anuncios o telemetría.
+- **100% offline**: prohibido `INTERNET`, SDKs de red, anuncios o telemetría (regla técnica interna; **NO mostrarlo como aviso/banner en la UI**).
+- **UX/UI y Copy profesional (`docs/UX_UI_SPEC.md`)**:
+  - **PROHIBIDO filtrar jerga técnica o requisitos internos en la UI**: nunca escribir `"100% offline"`, `"Sin anuncios"`, `"Sin telemetría"`, `"Sesión limpia"`, `"Sin duplicados"`, `"SAF"`, `"manual"`, `"nativa"`, `"MVP"`, `"Ronda 1C"` ni párrafos de instrucciones en pantallas.
+  - Usar siempre tokens semánticos de `MaterialTheme.colorScheme` (nunca hardcodear `ObsidianBg`/`ObsidianCard`/`TextPrimary` en pantallas) para que los modos Oscuro, Claro, Sistema y Dinámico mantengan contraste ≥4.5:1.
+  - Pluralización correcta en español (`"1 canción"` / `"N canciones"`).
 - **Dependencias aprobadas (adicionales al `build.gradle.kts` base)**:
   - `androidx.navigation:navigation-compose`
   - `androidx.hilt:hilt-navigation-compose`

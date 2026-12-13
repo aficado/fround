@@ -9,6 +9,10 @@ import com.example.musicapp.domain.model.Song
  * Reglas de robustez (SPEC §5): valores ausentes o vacíos reciben un
  * fallback legible y duraciones negativas se normalizan a 0.
  *
+ * T1B-FIX: en dispositivos reales MediaStore devuelve el literal
+ * `"<unknown>"` para TITLE/ARTIST/ALBUM sin tags ID3; se trata como ausente
+ * (junto con `null` y blanco) sin distinguir mayúsculas ni espacios.
+ *
  * Los cinco últimos parámetros (tarea T1A-1) tienen default para no romper
  * las llamadas históricas de 6 argumentos.
  */
@@ -27,9 +31,9 @@ internal fun mapSong(
 ): Song = Song(
     id = id,
     uri = uri,
-    title = title.orBlankTo(UNKNOWN_TITLE),
-    artist = artist.orBlankTo(UNKNOWN_ARTIST),
-    albumTitle = albumTitle?.takeIf { it.isNotBlank() },
+    title = title.orMissingTo(UNKNOWN_TITLE),
+    artist = artist.orMissingTo(UNKNOWN_ARTIST),
+    albumTitle = albumTitle.orMissingToNull(),
     durationMs = durationMs.coerceAtLeast(0L),
     albumId = albumId,
     folderName = folderName,
@@ -41,5 +45,15 @@ internal fun mapSong(
 internal const val UNKNOWN_TITLE = "Título desconocido"
 internal const val UNKNOWN_ARTIST = "Artista desconocido"
 
-private fun String?.orBlankTo(fallback: String): String =
-    this?.takeIf { it.isNotBlank() } ?: fallback
+/** Literal que MediaStore devuelve cuando una pista no tiene tag ID3. */
+private const val MEDIASTORE_UNKNOWN_TOKEN = "<unknown>"
+
+/** ¿Valor ausente?: `null`, blanco o `"<unknown>"` (trim + sin mayúsculas). */
+private fun String?.isMediaMissing(): Boolean =
+    this == null || isBlank() || trim().equals(MEDIASTORE_UNKNOWN_TOKEN, ignoreCase = true)
+
+private fun String?.orMissingTo(fallback: String): String =
+    this?.takeUnless { it.isMediaMissing() } ?: fallback
+
+private fun String?.orMissingToNull(): String? =
+    this?.takeUnless { it.isMediaMissing() }

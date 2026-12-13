@@ -4,6 +4,7 @@
   "instructions": [
     "AGENTS.md",
     "docs/CONTEXT.md",
-    "docs/SPEC.md"
+    "docs/SPEC.md",
+    "docs/UX_UI_SPEC.md"
   ]
 }

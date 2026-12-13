@@ -23,23 +23,18 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.musicapp.ui.theme.AccentCyan
 import com.example.musicapp.ui.theme.FroundAccentGradient
-import com.example.musicapp.ui.theme.ObsidianBorder
-import com.example.musicapp.ui.theme.ObsidianCard
-import com.example.musicapp.ui.theme.ObsidianCardElevated
-import com.example.musicapp.ui.theme.TextMuted
-import com.example.musicapp.ui.theme.TextPrimary
-import com.example.musicapp.ui.theme.TextSecondary
 
 /** Filtros horizontales de la pantalla Inicio. */
 enum class HomeFilterChip(val label: String) {
@@ -53,7 +48,7 @@ enum class HomeFilterChip(val label: String) {
 
 /**
  * Fila de pills de filtro de [HomeFilterChip]. La selección lleva borde
- * gradiente cian→violeta y texto blanco.
+ * gradiente cian→violeta y texto de énfasis; el resto usa roles semánticos.
  */
 @Composable
 fun FilterChipsRow(
@@ -91,10 +86,10 @@ private fun FilterChipPill(
                 if (selected) {
                     Modifier.border(1.5.dp, FroundAccentGradient, shape)
                 } else {
-                    Modifier.border(1.dp, ObsidianBorder, shape)
+                    Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
                 }
             )
-            .background(if (selected) ObsidianCardElevated else ObsidianCard)
+            .background(if (selected) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceVariant)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 7.dp)
     ) {
@@ -102,14 +97,15 @@ private fun FilterChipPill(
             text = chip.label,
             fontSize = 12.5.sp,
             fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-            color = if (selected) TextPrimary else TextSecondary
+            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
 
 /**
- * Tarjeta de "Reproducción aleatoria" con conteo de temas y tamaño total,
- * más acceso rápido a [onFilterClick].
+ * Tarjeta de "Aleatorio" con conteo de canciones y tamaño total, más acceso
+ * rápido a ordenar [onFilterClick]. El icono shuffle sobre gradiente de marca
+ * es blanco fijo (UX_UI_SPEC §2).
  */
 @Composable
 fun ShuffleActionCard(
@@ -124,8 +120,8 @@ fun ShuffleActionCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(ObsidianCard)
-            .border(1.dp, ObsidianBorder, shape)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
             .clickable(onClick = onShuffleClick)
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -140,25 +136,25 @@ fun ShuffleActionCard(
             Icon(
                 imageVector = Icons.Rounded.Shuffle,
                 contentDescription = null,
-                tint = TextPrimary,
+                tint = Color.White,
                 modifier = Modifier.size(22.dp)
             )
         }
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "Reproducción aleatoria",
+                text = "Aleatorio",
                 fontSize = 14.5.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = TextPrimary,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                text = "$songCount temas • ${formatBytesReadable(totalBytes)}",
+                text = "${if (songCount == 1) "1 canción" else "$songCount canciones"} • ${formatBytesReadable(totalBytes)}",
                 fontSize = 12.sp,
-                color = TextSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -174,16 +170,16 @@ private fun FilterPillButton(onClick: () -> Unit, modifier: Modifier = Modifier)
     Box(
         modifier = modifier
             .clip(shape)
-            .background(ObsidianCardElevated)
-            .border(1.dp, ObsidianBorder, shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 7.dp)
     ) {
         Text(
-            text = "Filtrar",
+            text = "Ordenar",
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
-            color = TextPrimary
+            color = MaterialTheme.colorScheme.onSurface
         )
     }
 }
@@ -214,7 +210,7 @@ fun RecentPlayCard(
             text = title,
             fontSize = 12.5.sp,
             fontWeight = FontWeight.Medium,
-            color = TextPrimary,
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -222,7 +218,7 @@ fun RecentPlayCard(
         Text(
             text = artist,
             fontSize = 11.sp,
-            color = TextSecondary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -236,7 +232,7 @@ fun FormatBadge(label: String, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .clip(shape)
-            .border(1.dp, ObsidianBorder, shape)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
             .padding(horizontal = 6.dp, vertical = 2.dp)
     ) {
         Text(
@@ -244,7 +240,7 @@ fun FormatBadge(label: String, modifier: Modifier = Modifier) {
             fontSize = 9.5.sp,
             fontWeight = FontWeight.Medium,
             letterSpacing = 0.5.sp,
-            color = TextSecondary
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
@@ -252,6 +248,7 @@ fun FormatBadge(label: String, modifier: Modifier = Modifier) {
 /** Tres barritas verticales estilo ecualizador que marcan la pista activa. */
 @Composable
 fun ActiveTrackIndicator(modifier: Modifier = Modifier) {
+    val tint = MaterialTheme.colorScheme.primary
     Row(
         modifier = modifier.height(12.dp),
         verticalAlignment = Alignment.Bottom,
@@ -262,26 +259,26 @@ fun ActiveTrackIndicator(modifier: Modifier = Modifier) {
                 .width(2.5.dp)
                 .height(6.dp)
                 .clip(RoundedCornerShape(50))
-                .background(AccentCyan)
+                .background(tint)
         )
         Box(
             Modifier
                 .width(2.5.dp)
                 .height(12.dp)
                 .clip(RoundedCornerShape(50))
-                .background(AccentCyan)
+                .background(tint)
         )
         Box(
             Modifier
                 .width(2.5.dp)
                 .height(8.dp)
                 .clip(RoundedCornerShape(50))
-                .background(AccentCyan)
+                .background(tint)
         )
     }
 }
 
-/** Fila de pista limpia estilo `example.webp` (carátula, textos, formato y ⋯). */
+/** Fila de pista limpia (carátula, textos, formato y ⋯) con colores semánticos. */
 @Composable
 fun TrackRow(
     title: String,
@@ -309,7 +306,7 @@ fun TrackRow(
                 text = title,
                 fontSize = 14.sp,
                 fontWeight = if (isCurrentTrack) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (isCurrentTrack) AccentCyan else TextPrimary,
+                color = if (isCurrentTrack) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -317,7 +314,7 @@ fun TrackRow(
             Text(
                 text = artist,
                 fontSize = 12.sp,
-                color = TextSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -333,14 +330,14 @@ fun TrackRow(
             Text(
                 text = formatDurationMs(durationMs),
                 fontSize = 11.sp,
-                color = TextMuted
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         IconButton(onClick = onMoreClick) {
             Icon(
                 imageVector = Icons.Rounded.MoreVert,
                 contentDescription = "Más opciones",
-                tint = TextSecondary,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp)
             )
         }

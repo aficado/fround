@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -28,10 +29,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.musicapp.ui.theme.AccentCyan
-import com.example.musicapp.ui.theme.ObsidianBorder
-import com.example.musicapp.ui.theme.ObsidianSurface
-import com.example.musicapp.ui.theme.TextSecondary
 
 /** Pestañas de la Bottom Bar de Fround (orden fijo del producto). */
 enum class FroundTab(val route: String, val label: String) {
@@ -43,8 +40,11 @@ enum class FroundTab(val route: String, val label: String) {
 }
 
 /**
- * Bottom Bar de Fround: 5 pestañas sobre superficie Obsidiana con borde
- * superior fino. Acento cian en la pestaña activa, gris azulado en el resto.
+ * Bottom Bar de Fround: 5 pestañas sobre `surface` con borde superior fino
+ * (`outlineVariant`). Acento `primary` en la pestaña activa y `onSurfaceVariant`
+ * en el resto. El fondo `surface` cubre el contenedor raíz hasta el borde
+ * inferior para que no se vea una franja de otro color detrás de la barra de
+ * gestos (UX_UI_SPEC §3).
  */
 @Composable
 fun FroundBottomBar(
@@ -52,18 +52,17 @@ fun FroundBottomBar(
     onTabSelected: (FroundTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
         // Borde superior fino.
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(1.dp)
-                .background(ObsidianBorder)
+                .background(MaterialTheme.colorScheme.outlineVariant)
         )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(ObsidianSurface)
                 .padding(top = 8.dp, bottom = 10.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
@@ -86,7 +85,7 @@ private fun FroundBottomBarItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val tint = if (selected) AccentCyan else TextSecondary
+    val tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))

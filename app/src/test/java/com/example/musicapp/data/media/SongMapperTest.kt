@@ -6,7 +6,8 @@ import org.junit.Test
 
 /**
  * Tests del mapper MediaStore → Song (tarea 3 de TASKS.md, ampliada en
- * T1A-1 con albumId, carpeta, tamaño y formato).
+ * T1A-1 con albumId, carpeta, tamaño y formato; T1B-FIX añade el fallback
+ * del literal `"<unknown>"` que MediaStore devuelve sin tags ID3).
  * Kotlin puro: sin emulator ni Robolectric.
  */
 class SongMapperTest {
@@ -96,6 +97,36 @@ class SongMapperTest {
         assertEquals(UNKNOWN_TITLE, song.title)
         assertEquals(UNKNOWN_ARTIST, song.artist)
         assertEquals(null, song.albumTitle)
+    }
+
+    @Test
+    fun `mediastore unknown token falls back for title artist and album`() {
+        val song = mapSong(
+            id = 8L,
+            title = "<unknown>",
+            artist = "<unknown>",
+            albumTitle = "<unknown>",
+            durationMs = 1000L,
+            uri = "content://media/external/audio/8"
+        )
+        assertEquals(UNKNOWN_TITLE, song.title)
+        assertEquals(UNKNOWN_ARTIST, song.artist)
+        assertNull(song.albumTitle)
+    }
+
+    @Test
+    fun `unknown token is matched case-insensitively with surrounding spaces`() {
+        val song = mapSong(
+            id = 9L,
+            title = " <UNKNOWN> ",
+            artist = " <UNKNOWN> ",
+            albumTitle = " <UNKNOWN> ",
+            durationMs = 1000L,
+            uri = "content://media/external/audio/9"
+        )
+        assertEquals(UNKNOWN_TITLE, song.title)
+        assertEquals(UNKNOWN_ARTIST, song.artist)
+        assertNull(song.albumTitle)
     }
 
     @Test
