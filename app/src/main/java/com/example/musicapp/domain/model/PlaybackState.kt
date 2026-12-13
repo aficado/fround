@@ -29,16 +29,29 @@ enum class RepeatMode {
 
 /**
  * Instantánea observable del estado de reproducción que consume la UI
- * (tarea 5 de TASKS.md).
+ * (tarea 5 y ronda 1A de TASKS.md).
  *
- * La cola en sí vive en el ExoPlayer del servicio (docs/SPEC.md §2); este
- * estado no la duplica: solo refleja la canción actual, si está sonando, el
- * shuffle y el modo de repetición. Lo publica `player.MusicPlayer` como
- * `StateFlow` y lo actualiza con los eventos del `MediaController`.
+ * La cola de reproducción vive en el ExoPlayer del servicio (docs/SPEC.md §2);
+ * este estado es una instantánea observable que la UI consulta sin tocar el
+ * player: canción actual, si está sonando, shuffle, modo de repetición y, desde
+ * la ronda 1A (motor de cola editable), la cola completa como [Song], el índice
+ * actual, la posición de reproducción y la duración. Lo publica
+ * `player.MusicPlayer` como `StateFlow` y lo actualiza con los eventos del
+ * `MediaController` y tras cada mutación de cola.
+ *
+ * Kotlin puro: sin imports de Android, AndroidX ni Media3.
  */
 data class PlaybackState(
     val currentSong: Song? = null,
     val isPlaying: Boolean = false,
     val shuffleEnabled: Boolean = false,
-    val repeatMode: RepeatMode = RepeatMode.OFF
+    val repeatMode: RepeatMode = RepeatMode.OFF,
+    /** Cola de reproducción completa (snapshot del ExoPlayer del servicio). */
+    val queue: List<Song> = emptyList(),
+    /** Índice de la canción actual dentro de [queue]; -1 si no hay actual. */
+    val currentIndex: Int = -1,
+    /** Posición de reproducción actual en milisegundos. */
+    val positionMs: Long = 0L,
+    /** Duración de la pista actual en milisegundos; 0 = desconocida. */
+    val durationMs: Long = 0L
 )

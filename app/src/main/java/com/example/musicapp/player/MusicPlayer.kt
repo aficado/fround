@@ -7,6 +7,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.example.musicapp.domain.model.PlaybackState
@@ -16,12 +17,21 @@ import com.google.common.util.concurrent.FutureCallback
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.random.Random
 
 /**
  * Pequeña abstracción del controlador de reproducción conectado a la sesión de
@@ -31,9 +41,11 @@ import javax.inject.Singleton
  * interfaz para poder probar la lógica de comandos pendientes y de estado en
  * JVM, sin dispositivo ni la pila de sesiones de Android (ver `MusicPlayerTest`).
  *
- * La cola de reproducción vive en el ExoPlayer del servicio: esta interfaz solo
- * la consulta y modifica a través del [MediaController] (nada se duplica en la
- * UI ni en [MusicPlayer]); los getters reflejan el estado real del player.
+ * La cola de reproducción vive en el ExoPlayer del servicio: esta interfaz la
+ * consulta y modifica a través del [MediaController] (nada se duplica en la UI);
+ * los getters reflejan el estado real del player. Desde la ronda 1A (T1A-3)
+ * expone además seek, edición de cola (mover/quitar/añadir/limpiar) y lectura
+ * de progreso/duración.
  */
 internal interface PlayerController {
     fun setMediaItems(mediaItems: List<MediaItem>, startIndex: Int)
@@ -51,10 +63,45 @@ internal interface PlayerController {
     fun addListener(listener: Player.Listener)
     fun removeListener(listener: Player.Listener)
     fun release()
+
+    // --- Ronda 1A (T1A-3): seek, edición de cola y progreso ---
+
+    /** Salta a la posición [positionMs] de la pista actual. */
+    fun seekTo(positionMs: Long)
+
+    /** Salta al ítem de cola [index] (inicio de su pista). */
+    fun seekToMediaItem(index: Int)
+
+    /** Mueve el ítem de `currentIndex` a la posición `newIndex`. */
+    fun moveMediaItem(currentIndex: Int, newIndex: Int)
+
+    /** Quita de la cola el ítem en [index]. */
+    fun removeMediaItem(index: Int)
+
+    /** Inserta [mediaItem] en la posición [index] de la cola. */
+    fun addMediaItem(index: Int, mediaItem: MediaItem)
+
+    /** Vacía la cola por completo. */
+    fun clearMediaItems()
+
+    /** Número de ítems de la cola. */
+    fun mediaItemCount(): Int
+
+    /** Ítem de cola en [index]. */
+    fun getMediaItemAt(index: Int): MediaItem
+
+    /** Índice del ítem actual en la cola; -1 si no hay actual. */
+    fun currentMediaItemIndex(): Int
+
+    /** Posición de reproducción actual en milisegundos. */
+    fun currentPositionMs(): Long
+
+    /** Duración de la pista actual en milisegundos; 0 = desconocida. */
+    fun durationMs(): Long
 }
 
 /**
- * Punto de entrada de la UI para la reproducción (tarea 4 de TASKS.md).
+ * Punto de entrada de la UI para la reproducción (tarea 4 y ronda 1A de TASKS.md).
  *
  * Arquitectura real (docs/SPEC.md §2):
  * - [MusicService] (un `MediaSessionService`) es el dueño del único
@@ -67,12 +114,19 @@ internal interface PlayerController {
  *   comando (p. ej. [playQueue]) antes de que el controller conecte, se guarda como
  *   comando pendiente y se ejecuta (en orden) en cuanto el controller está listo.
  *
- * La cola de reproducción (tarea 5 de TASKS.md) vive en el ExoPlayer del
- * servicio: [playQueue] la carga completa con `setMediaItems` y el resto de
- * comandos (siguiente/anterior, shuffle, repeat) se reenvían al controller.
- * [MusicPlayer] no guarda copia alguna de la cola; solo publica un
- * [playbackState] observable (canción actual, isPlaying, shuffle, repeat) que
- * se actualiza con un [Player.Listener] del controller.
+ * La cola de reproducción (tarea 5 y ronda 1A) vive en el ExoPlayer del servicio:
+ * [playQueue] la carga completa con `setMediaItems`, y el resto de comandos
+ * (siguiente/anterior, shuffle, repeat, seek y edición de cola: mover, quitar,
+ * "reproducir después" y limpiar sesión) se reenvían al controller. [MusicPlayer]
+ * no guarda copia alguna de la cola; solo publica un [playbackState] observable
+ * (canción actual, isPlaying, shuffle, repeat, snapshot de cola, índice actual,
+ * posición y duración) que se actualiza con los eventos del `MediaController` y
+ * tras cada mutación de cola.
+ *
+ * El progreso de reproducción se refresca con un ticker ligero que solo corre
+ * mientras hay reproducción activa y controller conectado (se cancela al pausar o
+ * en [release]). La sesión es limpia en frío: [clearSession] detiene la
+ * reproducción y vacía la cola dejando el estado inicial; nada se persiste.
  *
  * Ciclo de vida: [connect] abre la conexión (idempotente) y [release] la cierra y
  * descarta los comandos pendientes. Los invoca la actividad que muestra la UI
@@ -91,19 +145,47 @@ class MusicPlayer @Inject constructor(
     private val _playbackState = MutableStateFlow(PlaybackState())
 
     /**
-     * Estado observable de reproducción para la UI (tarea 5 de TASKS.md):
-     * canción actual, si está sonando, shuffle y modo de repetición.
+     * Estado observable de reproducción para la UI (tarea 5 y ronda 1A de
+     * TASKS.md): canción actual, si está sonando, shuffle, modo de repetición,
+     * cola, índice actual, posición y duración.
      */
     val playbackState: StateFlow<PlaybackState> = _playbackState.asStateFlow()
+
+    /** Job del ticker de progreso; solo activo mientras se reproduce. */
+    private var tickerJob: Job? = null
+
+    /**
+     * Scope del ticker de progreso, creado de forma lazy y protegida: en tests JVM
+     * el dispatcher Main puede no estar disponible (no hay Looper de Android) y
+     * el ticker nunca debe romper la suite. Si no puede crearse, queda nulo y el
+     * progreso se refresca solo vía eventos del controller y [refreshPosition].
+     */
+    private val tickerScope: CoroutineScope? by lazy {
+        try {
+            CoroutineScope(
+                SupervisorJob() +
+                    CoroutineExceptionHandler { _, _ -> } +
+                    Dispatchers.Main.immediate
+            )
+        } catch (t: Throwable) {
+            null
+        }
+    }
 
     /** Mantiene [playbackState] al día con los eventos del player del servicio. */
     private val stateListener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             _playbackState.update { it.copy(currentSong = mediaItem.toSongOrNull()) }
+            refreshQueueSnapshot()
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _playbackState.update { it.copy(isPlaying = isPlaying) }
+            if (isPlaying) {
+                startProgressTicker()
+            } else {
+                stopProgressTicker()
+            }
         }
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
@@ -112,6 +194,21 @@ class MusicPlayer @Inject constructor(
 
         override fun onRepeatModeChanged(repeatMode: Int) {
             _playbackState.update { it.copy(repeatMode = repeatMode.toRepeatMode()) }
+        }
+
+        override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+            refreshQueueSnapshot()
+        }
+
+        // Media3 declara @NonNullApi en androidx.media3.common: los PositionInfo de
+        // esta sobrecarga son no-nulos (y la ruta MediaController -> listener los
+        // garantiza vía PlayerInfo.fromBundle con DEFAULT_POSITION_INFO de respaldo).
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int
+        ) {
+            refreshQueueSnapshot()
         }
     }
 
@@ -145,6 +242,7 @@ class MusicPlayer @Inject constructor(
 
     /** Libera el [MediaController], cancela una conexión en curso y descarta comandos pendientes. */
     fun release() {
+        stopProgressTicker()
         controllerFuture?.let(MediaController::releaseFuture)
         controllerFuture = null
         controller?.let {
@@ -171,6 +269,23 @@ class MusicPlayer @Inject constructor(
             controller.setMediaItems(mediaItems, start)
             controller.prepare()
             controller.play()
+            refreshQueueSnapshot(controller)
+        }
+    }
+
+    /**
+     * Carga [songs] con shuffle activado empezando en un índice inicial aleatorio
+     * (toda la carga viaja en un único comando encolado/ejecutado en orden).
+     */
+    fun playQueueShuffled(songs: List<Song>) {
+        if (songs.isEmpty()) return
+        val startIndex = Random.nextInt(songs.size)
+        submit { controller ->
+            controller.setShuffle(true)
+            controller.setMediaItems(songs.map { it.toMediaItem() }, startIndex)
+            controller.prepare()
+            controller.play()
+            refreshQueueSnapshot(controller)
         }
     }
 
@@ -205,6 +320,105 @@ class MusicPlayer @Inject constructor(
         }
     }
 
+    /**
+     * Salta a la posición [positionMs] (ms) de la pista actual. Se clampea a
+     * `>= 0` y se refleja de inmediato en [playbackState]; el seek se enruta al
+     * controller (o queda encolado si aún no conectó).
+     */
+    fun seekTo(positionMs: Long) {
+        val position = positionMs.coerceAtLeast(0L)
+        _playbackState.update { it.copy(positionMs = position) }
+        submit { it.seekTo(position) }
+    }
+
+    /**
+     * Reproduce la canción en [index] de la cola (rango válido `[0, count-1]`;
+     * fuera de rango es un no-op).
+     */
+    fun playIndexInQueue(index: Int) {
+        submit { controller ->
+            if (index in 0 until controller.mediaItemCount()) {
+                controller.seekToMediaItem(index)
+                controller.play()
+                refreshQueueSnapshot(controller)
+            }
+        }
+    }
+
+    /**
+     * Mueve el ítem de la cola en `fromIndex` a `toIndex` (ambos índices deben
+     * ser válidos y distintos; si no, es un no-op) y refresca el snapshot de cola.
+     */
+    fun moveQueueItem(fromIndex: Int, toIndex: Int) {
+        submit { controller ->
+            val count = controller.mediaItemCount()
+            if (fromIndex in 0 until count && toIndex in 0 until count && fromIndex != toIndex) {
+                controller.moveMediaItem(fromIndex, toIndex)
+                refreshQueueSnapshot(controller)
+            }
+        }
+    }
+
+    /**
+     * Quita de la cola el ítem en [index] (rango válido `[0, count-1]`; fuera de
+     * rango es un no-op) y refresca el snapshot de cola.
+     */
+    fun removeQueueItem(index: Int) {
+        submit { controller ->
+            if (index in 0 until controller.mediaItemCount()) {
+                controller.removeMediaItem(index)
+                refreshQueueSnapshot(controller)
+            }
+        }
+    }
+
+    /**
+     * Añade [song] para reproducirse a continuación ("reproducir después"): con
+     * cola activa se inserta justo después de la canción actual (acotado al
+     * tamaño de la cola); con cola vacía carga `[song]` y reproduce.
+     */
+    fun playNext(song: Song) {
+        submit { controller ->
+            val count = controller.mediaItemCount()
+            if (count > 0) {
+                val insertAt = minOf(controller.currentMediaItemIndex() + 1, count)
+                controller.addMediaItem(insertAt, song.toMediaItem())
+            } else {
+                controller.setMediaItems(listOf(song.toMediaItem()), 0)
+                controller.prepare()
+                controller.play()
+            }
+            refreshQueueSnapshot(controller)
+        }
+    }
+
+    /**
+     * Reinicio limpio de sesión (ronda 1A): detiene/pausa la reproducción, vacía
+     * la cola y deja [playbackState] en su estado inicial. No se persiste nada:
+     * al abrir la app en frío la sesión arranca limpia.
+     */
+    fun clearSession() {
+        stopProgressTicker()
+        submit { controller ->
+            controller.pause()
+            controller.clearMediaItems()
+            refreshQueueSnapshot(controller)
+        }
+        _playbackState.value = PlaybackState()
+    }
+
+    /**
+     * Refresca posición y duración desde el controller si está conectado. La UI
+     * (NowPlaying) puede invocar este método desde su propio ticker; además el
+     * ticker interno de [MusicPlayer] lo llama mientras se reproduce.
+     */
+    fun refreshPosition() {
+        val current = controller ?: return
+        val position = current.currentPositionMs().coerceAtLeast(0L)
+        val duration = current.durationMs().coerceAtLeast(0L)
+        _playbackState.update { it.copy(positionMs = position, durationMs = duration) }
+    }
+
     /** Ejecuta [command] contra el controller actual o lo encola si aún no conectó. */
     private fun submit(command: (PlayerController) -> Unit) {
         val current = controller
@@ -213,6 +427,62 @@ class MusicPlayer @Inject constructor(
         } else {
             pendingCommands.addLast(command)
         }
+    }
+
+    /**
+     * Sincroniza el snapshot de cola observable (cola, índice actual, posición y
+     * duración) leyendo el estado real del player. No guarda copia de la cola:
+     * la reconstruye desde el controller en cada evento/mutación.
+     */
+    private fun refreshQueueSnapshot() {
+        val current = controller ?: return
+        refreshQueueSnapshot(current)
+    }
+
+    private fun refreshQueueSnapshot(source: PlayerController) {
+        val count = source.mediaItemCount()
+        val queue = if (count <= 0) {
+            emptyList()
+        } else {
+            (0 until count).mapNotNull { source.getMediaItemAt(it).toSongOrNull() }
+        }
+        val index = source.currentMediaItemIndex()
+        val position = source.currentPositionMs().coerceAtLeast(0L)
+        val duration = source.durationMs().coerceAtLeast(0L)
+        _playbackState.update {
+            it.copy(queue = queue, currentIndex = index, positionMs = position, durationMs = duration)
+        }
+    }
+
+    /**
+     * Arranca el ticker de progreso: solo si hay controller conectado y
+     * reproduciendo. El bucle se detiene solo si el player se pausa o se libera.
+     * Protegido con try/catch: si el dispatcher Main no existe (tests JVM), el
+     * ticker simplemente no corre.
+     */
+    private fun startProgressTicker() {
+        if (tickerJob?.isActive == true) return
+        val current = controller ?: return
+        if (!current.isPlaying()) return
+        val scope = tickerScope ?: return
+        tickerJob = try {
+            scope.launch {
+                while (isActive) {
+                    val playing = controller
+                    if (playing == null || !playing.isPlaying()) break
+                    refreshPosition()
+                    delay(PROGRESS_TICK_INTERVAL_MS)
+                }
+            }
+        } catch (t: Throwable) {
+            null
+        }
+    }
+
+    /** Cancela el ticker de progreso (al pausar, limpiar sesión o liberar). */
+    private fun stopProgressTicker() {
+        tickerJob?.cancel()
+        tickerJob = null
     }
 
     /** Guarda el controller recién conectado y ejecuta los comandos pendientes en orden. */
@@ -228,9 +498,18 @@ class MusicPlayer @Inject constructor(
             shuffleEnabled = newController.isShuffleEnabled(),
             repeatMode = newController.getRepeatMode().toRepeatMode()
         )
+        refreshQueueSnapshot(newController)
+        if (newController.isPlaying()) {
+            startProgressTicker()
+        }
         val queued = pendingCommands.toList()
         pendingCommands.clear()
         queued.forEach { it(newController) }
+    }
+
+    private companion object {
+        /** Intervalo del ticker de progreso de la UI (ms). */
+        const val PROGRESS_TICK_INTERVAL_MS = 250L
     }
 }
 
@@ -239,9 +518,10 @@ class MusicPlayer @Inject constructor(
  *
  * Los comandos de cola se traducen a la API de Media3 1.5.1: `setMediaItems`
  * con índice inicial y posición unset, `seekToNext/PreviousMediaItem` para
- * saltar canción y `setShuffleModeEnabled`/`setRepeatMode` para shuffle y
- * repeat. Los listeners se registran directamente en el controller, que ya
- * despacha los eventos del player del servicio (sesión → controller).
+ * saltar canción, `seekTo(index, 0)` para saltar de ítem, `setShuffleModeEnabled`/
+ * `setRepeatMode` para shuffle y repeat, y los getters de cola/seek/progreso se
+ * delegan directamente. Los listeners se registran directamente en el controller,
+ * que ya despacha los eventos del player del servicio (sesión → controller).
  */
 private class MediaControllerAdapter(private val controller: MediaController) : PlayerController {
     override fun setMediaItems(mediaItems: List<MediaItem>, startIndex: Int) =
@@ -261,6 +541,29 @@ private class MediaControllerAdapter(private val controller: MediaController) : 
     override fun addListener(listener: Player.Listener) = controller.addListener(listener)
     override fun removeListener(listener: Player.Listener) = controller.removeListener(listener)
     override fun release() = controller.release()
+
+    // --- Ronda 1A (T1A-3): seek, edición de cola y progreso ---
+
+    override fun seekTo(positionMs: Long) = controller.seekTo(positionMs)
+
+    /** Media3 no expone `seekToMediaItem`; el salto de ítem es `seekTo(index, 0)`. */
+    override fun seekToMediaItem(index: Int) = controller.seekTo(index, 0L)
+
+    override fun moveMediaItem(currentIndex: Int, newIndex: Int) =
+        controller.moveMediaItem(currentIndex, newIndex)
+
+    override fun removeMediaItem(index: Int) = controller.removeMediaItem(index)
+    override fun addMediaItem(index: Int, mediaItem: MediaItem) = controller.addMediaItem(index, mediaItem)
+    override fun clearMediaItems() = controller.clearMediaItems()
+    override fun mediaItemCount() = controller.mediaItemCount
+    override fun getMediaItemAt(index: Int): MediaItem = controller.getMediaItemAt(index)
+    override fun currentMediaItemIndex() = controller.currentMediaItemIndex
+    override fun currentPositionMs() = controller.currentPosition
+
+    override fun durationMs(): Long {
+        val duration = controller.duration
+        return if (duration == C.TIME_UNSET || duration < 0) 0L else duration
+    }
 }
 
 /**
@@ -288,8 +591,8 @@ internal fun Int.toRepeatMode(): RepeatMode = when (this) {
 
 /**
  * Reconstruye la [Song] actual desde un [MediaItem] creado con [toMediaItem]
- * (mediaId, uri y metadatos). Solo alimenta el estado observable para mostrar
- * la canción actual; la cola completa no se duplica aquí.
+ * (mediaId, uri y metadatos). Alimenta el snapshot de cola y la canción actual
+ * del estado observable.
  */
 internal fun MediaItem?.toSongOrNull(): Song? {
     val item = this ?: return null

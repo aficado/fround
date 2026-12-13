@@ -18,13 +18,16 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * Tests de [MusicPlayer] en JVM puro (tareas 4 y 5 de TASKS.md):
+ * Tests de [MusicPlayer] en JVM puro (tareas 4 y 5 y ronda 1A de TASKS.md):
  * - la lógica de comandos pendientes: un comando enviado antes de que el
  *   controller conecte no debe perderse, sino encolarse y ejecutarse (en orden)
  *   al conectar;
  * - la cola de reproducción (tarea 5): `playQueue` carga la lista completa con
  *   índice inicial acotado, y siguiente/anterior/shuffle/repeat se reenvían al
  *   controller con el mapeo de Media3 correcto;
+ * - el motor de cola editable (ronda 1A, T1A-3): seek clampeado, salto a índice
+ *   de cola, mover/quitar ítems, "reproducir después", cola aleatoria y
+ *   reinicio limpio de sesión, más el snapshot de cola/posición/duración;
  * - el estado observable [MusicPlayer.playbackState]: se inicializa desde el
  *   player al conectar y se mantiene con los eventos de su `Player.Listener`.
  *
@@ -44,6 +47,7 @@ class MusicPlayerTest {
     )
 
     private val otherSong = song.copy(id = 2L, title = "Otra")
+    private val thirdSong = song.copy(id = 3L, title = "Tercera")
 
     /** Uri mockeado que `Uri.parse` devuelve; su `toString` round-tripea el uri. */
     private val parsedUri = mockk<Uri>()
@@ -64,14 +68,21 @@ class MusicPlayerTest {
     private class FakeController : PlayerController {
         val calls = mutableListOf<String>()
         val listeners = mutableListOf<Player.Listener>()
+        /** Cola simulada del player del servicio (respaldo de los getters de cola). */
+        val items = mutableListOf<MediaItem>()
         var playing = false
         var currentMediaItem: MediaItem? = null
+        var positionMs = 0L
+        // Nombre distinto del método de la interfaz para no colisionar en la JVM.
+        var durationValue = 0L
         var shuffleModeEnabled = false
         // Nombre distinto del método de la interfaz para no colisionar en la JVM.
         var currentRepeatMode = Player.REPEAT_MODE_OFF
 
         override fun setMediaItems(mediaItems: List<MediaItem>, startIndex: Int) {
             calls.add("setMediaItems(${mediaItems.map { it.mediaId }}, $startIndex)")
+            items.clear()
+            items.addAll(mediaItems)
             currentMediaItem = mediaItems.getOrNull(startIndex)
         }
 
@@ -126,6 +137,59 @@ class MusicPlayerTest {
         override fun release() {
             calls.add("release")
         }
+
+        // --- Ronda 1A (T1A-3): seek, edición de cola y progreso ---
+        // Los getters de estado no registran llamadas: solo los comandos.
+
+        override fun seekTo(positionMs: Long) {
+            calls.add("seekTo($positionMs)")
+            this.positionMs = positionMs.coerceAtLeast(0L)
+        }
+
+        override fun seekToMediaItem(index: Int) {
+            calls.add("seekToMediaItem($index)")
+            currentMediaItem = items.getOrNull(index)
+            positionMs = 0L
+        }
+
+        override fun moveMediaItem(currentIndex: Int, newIndex: Int) {
+            calls.add("moveMediaItem($currentIndex, $newIndex)")
+            if (currentIndex in items.indices && newIndex in items.indices) {
+                val moved = items.removeAt(currentIndex)
+                items.add(newIndex, moved)
+            }
+        }
+
+        override fun removeMediaItem(index: Int) {
+            calls.add("removeMediaItem($index)")
+            if (index in items.indices) {
+                items.removeAt(index)
+            }
+        }
+
+        override fun addMediaItem(index: Int, mediaItem: MediaItem) {
+            calls.add("addMediaItem($index, ${mediaItem.mediaId})")
+            if (index in 0..items.size) {
+                items.add(index, mediaItem)
+            }
+        }
+
+        override fun clearMediaItems() {
+            calls.add("clearMediaItems")
+            items.clear()
+            currentMediaItem = null
+            positionMs = 0L
+        }
+
+        override fun mediaItemCount() = items.size
+
+        override fun getMediaItemAt(index: Int) = items[index]
+
+        override fun currentMediaItemIndex() = items.indexOf(currentMediaItem)
+
+        override fun currentPositionMs() = positionMs
+
+        override fun durationMs() = durationValue
 
         /** Simula un evento del player del servicio despachado al controller. */
         fun dispatchEvent(block: Player.Listener.() -> Unit) {
@@ -332,5 +396,265 @@ class MusicPlayerTest {
 
         player.release()
         assertEquals(emptyList<Player.Listener>(), fake.listeners)
+    }
+
+    // --- Ronda 1A (T1A-3): motor de cola editable, seek, progreso y reinicio limpio ---
+
+    @Test
+    fun `seekTo clamps to zero and updates state and controller`() {
+        val player = newPlayer()
+        val fake = FakeController()
+        player.onControllerConnected(fake)
+
+        player.seekTo(1500L)
+        assertEquals(1500L, player.playbackState.value.positionMs)
+
+        player.seekTo(-500L)
+        assertEquals(0L, player.playbackState.value.positionMs)
+        assertEquals(listOf("seekTo(1500)", "seekTo(0)"), fake.calls)
+    }
+
+    @Test
+    fun `refreshPosition reads position and duration from the controller`() {
+        val player = newPlayer()
+        val fake = FakeController()
+        player.onControllerConnected(fake)
+        player.playQueue(listOf(song), startIndex = 0)
+
+        fake.positionMs = 4321L
+        fake.durationValue = 9999L
+        player.refreshPosition()
+
+        assertEquals(4321L, player.playbackState.value.positionMs)
+        assertEquals(9999L, player.playbackState.value.durationMs)
+    }
+
+    @Test
+    fun `refreshPosition is a no-op before connection`() {
+        val player = newPlayer()
+        player.refreshPosition()
+        assertEquals(0L, player.playbackState.value.positionMs)
+        assertEquals(0L, player.playbackState.value.durationMs)
+    }
+
+    @Test
+    fun `playIndexInQueue seeks to a valid index and plays`() {
+        val player = newPlayer()
+        val fake = FakeController()
+        player.onControllerConnected(fake)
+        player.playQueue(listOf(song, otherSong), startIndex = 0)
+
+        player.playIndexInQueue(1)
+
+        assertEquals(
+            listOf(
+                "setMediaItems([1, 2], 0)", "prepare", "play",
+                "seekToMediaItem(1)", "play"
+            ),
+            fake.calls
+        )
+        assertEquals("2", fake.currentMediaItem?.mediaId)
+        assertEquals(1, player.playbackState.value.currentIndex)
+        assertEquals(listOf(song, otherSong), player.playbackState.value.queue)
+    }
+
+    @Test
+    fun `playIndexInQueue ignores out of range indexes`() {
+        val player = newPlayer()
+        val fake = FakeController()
+        player.onControllerConnected(fake)
+        player.playQueue(listOf(song, otherSong), startIndex = 0)
+
+        player.playIndexInQueue(-1)
+        player.playIndexInQueue(2)
+
+        assertEquals(listOf("setMediaItems([1, 2], 0)", "prepare", "play"), fake.calls)
+    }
+
+    @Test
+    fun `moveQueueItem moves the item and refreshes the queue snapshot`() {
+        val player = newPlayer()
+        val fake = FakeController()
+        player.onControllerConnected(fake)
+        player.playQueue(listOf(song, otherSong), startIndex = 0)
+
+        player.moveQueueItem(0, 1)
+
+        assertEquals(
+            listOf(
+                "setMediaItems([1, 2], 0)", "prepare", "play",
+                "moveMediaItem(0, 1)"
+            ),
+            fake.calls
+        )
+        // Tras mover: la otra canción queda en el índice 0 y la actual en el 1.
+        assertEquals(listOf(otherSong, song), player.playbackState.value.queue)
+        assertEquals(1, player.playbackState.value.currentIndex)
+    }
+
+    @Test
+    fun `moveQueueItem ignores invalid indexes`() {
+        val player = newPlayer()
+        val fake = FakeController()
+        player.onControllerConnected(fake)
+        player.playQueue(listOf(song, otherSong), startIndex = 0)
+
+        player.moveQueueItem(0, 5) // destino fuera de rango
+        player.moveQueueItem(-1, 0) // origen fuera de rango
+        player.moveQueueItem(1, 1) // mismo destino: no-op
+
+        assertEquals(listOf("setMediaItems([1, 2], 0)", "prepare", "play"), fake.calls)
+        assertEquals(listOf(song, otherSong), player.playbackState.value.queue)
+    }
+
+    @Test
+    fun `removeQueueItem removes the item and refreshes the queue snapshot`() {
+        val player = newPlayer()
+        val fake = FakeController()
+        player.onControllerConnected(fake)
+        player.playQueue(listOf(song, otherSong), startIndex = 0)
+
+        player.removeQueueItem(0)
+
+        assertEquals(
+            listOf(
+                "setMediaItems([1, 2], 0)", "prepare", "play",
+                "removeMediaItem(0)"
+            ),
+            fake.calls
+        )
+        assertEquals(listOf(otherSong), player.playbackState.value.queue)
+    }
+
+    @Test
+    fun `removeQueueItem ignores out of range indexes`() {
+        val player = newPlayer()
+        val fake = FakeController()
+        player.onControllerConnected(fake)
+        player.playQueue(listOf(song, otherSong), startIndex = 0)
+
+        player.removeQueueItem(-1)
+        player.removeQueueItem(2)
+
+        assertEquals(listOf("setMediaItems([1, 2], 0)", "prepare", "play"), fake.calls)
+        assertEquals(listOf(song, otherSong), player.playbackState.value.queue)
+    }
+
+    @Test
+    fun `playNext inserts after the current item when the queue is active`() {
+        val player = newPlayer()
+        val fake = FakeController()
+        player.onControllerConnected(fake)
+        player.playQueue(listOf(song, otherSong), startIndex = 0) // actual: índice 0
+
+        player.playNext(thirdSong)
+
+        assertEquals(
+            listOf(
+                "setMediaItems([1, 2], 0)", "prepare", "play",
+                "addMediaItem(1, 3)"
+            ),
+            fake.calls
+        )
+        assertEquals(listOf(song, thirdSong, otherSong), player.playbackState.value.queue)
+    }
+
+    @Test
+    fun `playNext inserts at the end when the current item is the last`() {
+        val player = newPlayer()
+        val fake = FakeController()
+        player.onControllerConnected(fake)
+        player.playQueue(listOf(song, otherSong), startIndex = 1) // actual: índice 1 (último)
+
+        player.playNext(thirdSong)
+
+        // Se acota al tamaño de la cola: se añade después del último ítem.
+        assertTrue(fake.calls.contains("addMediaItem(2, 3)"))
+        assertEquals(listOf(song, otherSong, thirdSong), player.playbackState.value.queue)
+    }
+
+    @Test
+    fun `playNext loads and plays the song when the queue is empty`() {
+        val player = newPlayer()
+        val fake = FakeController()
+        player.onControllerConnected(fake)
+
+        player.playNext(song)
+
+        assertEquals(listOf("setMediaItems([1], 0)", "prepare", "play"), fake.calls)
+        assertEquals(true, fake.playing)
+        assertEquals(listOf(song), player.playbackState.value.queue)
+    }
+
+    @Test
+    fun `playQueueShuffled enables shuffle and loads the whole list from a random index`() {
+        val player = newPlayer()
+        val fake = FakeController()
+        player.onControllerConnected(fake)
+
+        player.playQueueShuffled(listOf(song, otherSong, thirdSong))
+
+        assertEquals(4, fake.calls.size)
+        assertEquals("setShuffle(true)", fake.calls[0])
+        assertTrue(fake.calls[1].startsWith("setMediaItems([1, 2, 3], "))
+        val startIndex = fake.calls[1].substringAfterLast(", ").trim(')').toInt()
+        assertTrue("índice inicial fuera de rango: $startIndex", startIndex in 0..2)
+        assertEquals("prepare", fake.calls[2])
+        assertEquals("play", fake.calls[3])
+        assertEquals(true, fake.shuffleModeEnabled)
+        assertEquals(listOf(song, otherSong, thirdSong), player.playbackState.value.queue)
+    }
+
+    @Test
+    fun `playQueueShuffled with an empty list is a no-op`() {
+        val player = newPlayer()
+        val fake = FakeController()
+        player.onControllerConnected(fake)
+
+        player.playQueueShuffled(emptyList())
+
+        assertEquals(emptyList<String>(), fake.calls)
+    }
+
+    @Test
+    fun `clearSession pauses, clears the queue and resets the state`() {
+        val player = newPlayer()
+        val fake = FakeController()
+        player.onControllerConnected(fake)
+        player.playQueue(listOf(song, otherSong), startIndex = 0)
+
+        player.clearSession()
+
+        assertEquals(
+            listOf(
+                "setMediaItems([1, 2], 0)", "prepare", "play",
+                "pause", "clearMediaItems"
+            ),
+            fake.calls
+        )
+        assertEquals(0, fake.items.size)
+        assertEquals(PlaybackState(), player.playbackState.value)
+    }
+
+    @Test
+    fun `clearSession resets the state even before connection`() {
+        val player = newPlayer()
+        player.playQueue(listOf(song), startIndex = 0) // pendiente
+
+        player.clearSession()
+        // El reset de estado es inmediato, sin esperar la conexión.
+        assertEquals(PlaybackState(), player.playbackState.value)
+
+        val fake = FakeController()
+        player.onControllerConnected(fake)
+        // Los comandos pendientes (carga + pausa/limpieza) se ejecutan en orden.
+        assertEquals(
+            listOf(
+                "setMediaItems([1], 0)", "prepare", "play",
+                "pause", "clearMediaItems"
+            ),
+            fake.calls
+        )
+        assertEquals(PlaybackState(), player.playbackState.value)
     }
 }

@@ -35,7 +35,13 @@ class MusicService : MediaSessionService() {
     @Inject
     lateinit var exoPlayer: ExoPlayer
 
+    @Inject
+    lateinit var audioSessionHolder: AudioSessionHolder
+
     private var mediaSession: MediaSession? = null
+
+    /** Listener que sincroniza el `audioSessionId` del player con el holder. */
+    private var audioSessionListener: Player.Listener? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -48,6 +54,21 @@ class MusicService : MediaSessionService() {
         mediaSession = MediaSession.Builder(this, exoPlayer)
             .setSessionActivity(sessionActivityPendingIntent())
             .build()
+        // Ronda 1A (T1A-3): publica el identificador de sesión de audio inicial y
+        // lo mantiene al día con los cambios que notifica el player (reconfiguración
+        // de audio focus, etc.) para que la UI (ecualizador) lo consuma sin tocar
+        // el ExoPlayer.
+        val initialAudioSessionId = exoPlayer.audioSessionId
+        if (initialAudioSessionId > 0) {
+            audioSessionHolder.update(initialAudioSessionId)
+        }
+        val listener = object : Player.Listener {
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                audioSessionHolder.update(audioSessionId)
+            }
+        }
+        audioSessionListener = listener
+        exoPlayer.addListener(listener)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
@@ -71,6 +92,9 @@ class MusicService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        audioSessionListener?.let { exoPlayer.removeListener(it) }
+        audioSessionListener = null
+        audioSessionHolder.clear()
         mediaSession?.release()
         mediaSession = null
         exoPlayer.release()

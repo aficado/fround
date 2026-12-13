@@ -16,8 +16,16 @@ object DatabaseModule {
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): MusicDatabase =
-        Room.databaseBuilder(context, MusicDatabase::class.java, "music.db").build()
+        Room.databaseBuilder(context, MusicDatabase::class.java, "music.db")
+            .addMigrations(MusicDatabase.MIGRATION_1_2)
+            .build()
 
     @Provides
     fun provideSongDao(database: MusicDatabase): SongDao = database.songDao()
+
+    @Provides
+    fun providePlaylistDao(database: MusicDatabase): PlaylistDao = database.playlistDao()
+
+    @Provides
+    fun provideRecentPlayDao(database: MusicDatabase): RecentPlayDao = database.recentPlayDao()
 }

@@ -12,7 +12,12 @@ data class Song(
     val title: String,
     val artist: String,
     val albumTitle: String?,
-    val durationMs: Long
+    val durationMs: Long,
+    val albumId: Long? = null,
+    val folderName: String = "",
+    val folderPath: String = "",
+    val sizeBytes: Long = 0L,
+    val formatLabel: String? = null
 ) {
     /**
      * Coincidencia insensible a mayúsculas sobre título, artista y álbum.

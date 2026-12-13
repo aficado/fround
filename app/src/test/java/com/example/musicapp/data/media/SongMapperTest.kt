@@ -1,10 +1,12 @@
 package com.example.musicapp.data.media
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
- * Tests del mapper MediaStore → Song (tarea 3 de TASKS.md).
+ * Tests del mapper MediaStore → Song (tarea 3 de TASKS.md, ampliada en
+ * T1A-1 con albumId, carpeta, tamaño y formato).
  * Kotlin puro: sin emulator ni Robolectric.
  */
 class SongMapperTest {
@@ -25,6 +27,45 @@ class SongMapperTest {
         assertEquals("A Night at the Opera", song.albumTitle)
         assertEquals(354_000L, song.durationMs)
         assertEquals("content://media/external/audio/42", song.uri)
+    }
+
+    @Test
+    fun `new library fields keep backward-compatible defaults`() {
+        val song = mapSong(
+            id = 1L,
+            title = "Song",
+            artist = "Artist",
+            albumTitle = null,
+            durationMs = 0L,
+            uri = "content://media/external/audio/1"
+        )
+        assertNull(song.albumId)
+        assertEquals("", song.folderName)
+        assertEquals("", song.folderPath)
+        assertEquals(0L, song.sizeBytes)
+        assertNull(song.formatLabel)
+    }
+
+    @Test
+    fun `maps extended library fields when provided`() {
+        val song = mapSong(
+            id = 7L,
+            title = "Clair de Lune",
+            artist = "Debussy",
+            albumTitle = "Nocturnes",
+            durationMs = 300_000L,
+            uri = "content://media/external/audio/7",
+            albumId = 99L,
+            folderName = "Classical",
+            folderPath = "Music/Classical/",
+            sizeBytes = 8_388_608L,
+            formatLabel = "FLAC"
+        )
+        assertEquals(99L, song.albumId)
+        assertEquals("Classical", song.folderName)
+        assertEquals("Music/Classical/", song.folderPath)
+        assertEquals(8_388_608L, song.sizeBytes)
+        assertEquals("FLAC", song.formatLabel)
     }
 
     @Test
@@ -68,6 +109,34 @@ class SongMapperTest {
             uri = "content://media/external/audio/3"
         )
         assertEquals(0L, song.durationMs)
+    }
+
+    @Test
+    fun `negative sizes are clamped to zero`() {
+        val song = mapSong(
+            id = 5L,
+            title = "Rota",
+            artist = "Desconocido",
+            albumTitle = null,
+            durationMs = 1000L,
+            uri = "content://media/external/audio/5",
+            sizeBytes = -10L
+        )
+        assertEquals(0L, song.sizeBytes)
+    }
+
+    @Test
+    fun `blank format label becomes null`() {
+        val song = mapSong(
+            id = 6L,
+            title = "Rota",
+            artist = "Desconocido",
+            albumTitle = null,
+            durationMs = 1000L,
+            uri = "content://media/external/audio/6",
+            formatLabel = "  "
+        )
+        assertNull(song.formatLabel)
     }
 
     @Test
